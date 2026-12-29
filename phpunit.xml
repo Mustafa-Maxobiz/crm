@@ -23,6 +23,8 @@
     </source>
 
     <php>
+        <env name="CRM_REALTIME_ENABLED" value="false" force="true"/>
+        <env name="BROADCAST_CONNECTION" value="null" force="true"/>
         <server name="APP_ENV" value="testing" />
         <server name="BCRYPT_ROUNDS" value="4" />
         <server name="CACHE_DRIVER" value="array" />

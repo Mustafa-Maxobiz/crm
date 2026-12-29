@@ -45,6 +45,14 @@ class Handler extends AppExceptionHandler
      */
     public function render($request, Throwable $exception)
     {
+        // The private-channel endpoint is a JSON protocol. Preserve Laravel's
+        // 401/403/419/422/429 semantics and rate-limit headers in production.
+        if ($request->is('broadcasting/auth')) {
+            $request->headers->set('Accept', 'application/json');
+
+            return parent::render($request, $exception);
+        }
+
         if (! config('app.debug')) {
             return $this->renderCustomResponse($exception);
         }
@@ -112,6 +120,6 @@ class Handler extends AppExceptionHandler
             ], $errorCode);
         }
 
-        return response()->view('admin::errors.index', compact('errorCode'));
+        return response()->view('admin::errors.index', compact('errorCode'), $errorCode);
     }
 }

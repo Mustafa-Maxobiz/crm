@@ -47,6 +47,19 @@ class DashboardController extends Controller
      */
     public function index()
     {
+        $activeRole = app(ActiveRoleService::class)->getActiveRole(auth()->guard('user')->user());
+        $activeRoleName = $this->normalizedRoleName((string) ($activeRole?->name ?? ''));
+
+        // Redirect role workspaces before considering the generic dashboard.
+        // These roles intentionally do not receive generic dashboard access.
+        if ($this->isRoleName($activeRoleName, 'lge - jobs')) {
+            return redirect()->route('admin.job_applications.dashboard');
+        }
+
+        if ($activeRoleName === 'developer') {
+            return redirect()->route('admin.developer.dashboard');
+        }
+
         $sourceAccessService = app(SourceAccessService::class);
 
         if ($this->isActiveAdminUser() || $sourceAccessService->isAdmin()) {
@@ -58,6 +71,14 @@ class DashboardController extends Controller
 
         if ($sourceAccessService->isBdeUser()) {
             return redirect()->route('admin.dashboard.bde');
+        }
+
+        if ($sourceAccessService->isSdrUser()) {
+            return redirect()->route('admin.dashboard.sdr');
+        }
+
+        if ($sourceAccessService->isLgeUser()) {
+            return redirect()->route('admin.dashboard.lge');
         }
 
         if ($sourceAccessService->isLeadCloserUser()) {
@@ -181,7 +202,7 @@ class DashboardController extends Controller
         $this->ensureCallingDashboardAccess();
 
         $data = request()->validate([
-            'variant'    => ['nullable', 'in:bde,sdr,lge,lead_clouser,data_scraper'],
+            'variant'    => ['nullable', 'in:bde,sdr,lge,lead_clouser,data_scraper,lge_jobs'],
             'period'     => ['nullable', 'in:day,week,month'],
             'start_date' => ['nullable', 'date'],
             'end_date'   => ['nullable', 'date'],
@@ -195,6 +216,11 @@ class DashboardController extends Controller
 
         if (($data['variant'] ?? null) === 'lge') {
             return response()->json($this->lgeLinkedInSummary($startDate, $endDate));
+        }
+
+        if (($data['variant'] ?? null) === 'lge_jobs') {
+            $this->abortUnlessDashboardRole('lge_jobs');
+            return response()->json($this->lgeJobsSummary($startDate, $endDate));
         }
 
         $userId = auth()->guard('user')->id();
@@ -226,8 +252,8 @@ class DashboardController extends Controller
         $this->ensureDashboardCalendarAccess();
 
         $data = request()->validate([
-            'variant'   => ['nullable', 'in:bde,sdr,lge,lead_clouser,data_scraper'],
-            'view_type' => ['nullable', 'in:week,month'],
+            'variant'   => ['nullable', 'in:bde,sdr,lge,lead_clouser,data_scraper,developer,lge_jobs'],
+            'view_type' => ['nullable', 'in:day,week,month'],
             'date'      => ['nullable', 'date'],
         ]);
 
@@ -240,7 +266,22 @@ class DashboardController extends Controller
             $data['date'] ?? null,
         );
 
-        $userId = auth()->guard('user')->id();
+        $userId = (int) auth()->guard('user')->id();
+
+        if ($variant === 'developer') {
+            return response()->json([
+                'events' => $this->developerDashboardCalendarEvents($userId, $startDate, $endDate),
+                'period' => ['start' => $startDate->toDateString(), 'end' => $endDate->toDateString()],
+            ]);
+        }
+
+        if ($variant === 'lge_jobs') {
+            return response()->json([
+                'events' => $this->lgeJobsDashboardCalendarEvents($startDate, $endDate),
+                'period' => ['start' => $startDate->toDateString(), 'end' => $endDate->toDateString()],
+            ]);
+        }
+
         $showUsFeatures = in_array($variant, ['sdr', 'lead_clouser'], true);
 
         $meetings = $this->dashboardCalendarMeetings($userId, $startDate, $endDate, $showUsFeatures);
@@ -258,6 +299,140 @@ class DashboardController extends Controller
                 'end'   => $endDate->toDateString(),
             ],
         ]);
+    }
+
+    /** Return LGE Jobs-visible interview and assessment events in the shared dashboard calendar format. */
+    protected function lgeJobsDashboardCalendarEvents(Carbon $startDate, Carbon $endDate)
+    {
+        $visibleApplications = app(\Webkul\Lead\Repositories\JobApplicationRepository::class)->query();
+
+        $activityEvents = \Webkul\Lead\Models\DeveloperJobActivity::query()
+            ->with('application:id,company_name,position')
+            ->whereIn('job_application_id', (clone $visibleApplications)->select('job_applications.id'))
+            ->where('status', '<>', 'cancelled')
+            ->where(function ($query) use ($startDate, $endDate) {
+                $query->whereBetween('scheduled_start', [$startDate, $endDate])
+                    ->orWhereBetween('deadline', [$startDate, $endDate])
+                    ->orWhereBetween('completed_at', [$startDate, $endDate]);
+            })
+            ->orderByRaw('COALESCE(scheduled_start, deadline, completed_at) ASC')
+            ->limit(500)->get()->map(function ($activity) {
+                $at = $activity->status === 'completed' && $activity->completed_at
+                    ? $activity->completed_at
+                    : ($activity->type === 'interview' ? ($activity->scheduled_start ?? $activity->completed_at) : ($activity->deadline ?? $activity->completed_at));
+                $at = Carbon::parse($at)->timezone(config('app.timezone'));
+                return [
+                    'id' => 'lge-job-activity-'.$activity->id,
+                    'activity_id' => $activity->id,
+                    'type' => $activity->type === 'interview' ? 'Interview' : 'Assessment',
+                    'activity_type' => $activity->type,
+                    'source' => 'Job Application', 'source_group' => 'job_application',
+                    'title' => $activity->title,
+                    'lead_title' => $activity->application?->company_name.' — '.$activity->application?->position,
+                    'person' => $activity->application?->position, 'address' => '',
+                    'meta' => $activity->application?->company_name, 'sort_at' => $at->timestamp,
+                    'url' => route('admin.job_applications.show', $activity->job_application_id).'#job-activity-'.$activity->id,
+                    'lead_url' => null, 'description' => str($activity->instructions ?: $activity->review ?: '')->limit(120)->toString(),
+                    'date' => $at->toDateString(), 'time_label' => $at->format('g:i A'),
+                    'schedule_from' => $activity->scheduled_start?->timezone(config('app.timezone'))->toIso8601String(),
+                    'schedule_to' => $activity->scheduled_end?->timezone(config('app.timezone'))->toIso8601String(),
+                    'is_done' => $activity->status === 'completed',
+                    'meeting_attended' => $activity->status === 'completed' && $activity->type === 'interview',
+                    'status' => $activity->status,
+                ];
+            })->values();
+
+        $followUpEvents = \Webkul\Lead\Models\JobApplicationFollowUp::query()
+            ->with('application:id,company_name,position')
+            ->where('status', 'pending')
+            ->whereBetween('scheduled_at', [$startDate, $endDate])
+            ->whereHas('application', fn ($query) => $query
+                ->where('bucket', 'follow_up')
+                ->whereIn('id', (clone $visibleApplications)->select('job_applications.id')))
+            ->orderBy('scheduled_at')
+            ->limit(500)
+            ->get()
+            ->map(function ($followUp) {
+                $at = Carbon::parse($followUp->scheduled_at)->timezone(config('app.timezone'));
+
+                return [
+                    'id' => 'lge-job-follow-up-'.$followUp->id,
+                    'activity_id' => null,
+                    'type' => 'Follow-up',
+                    'activity_type' => 'follow_up',
+                    'source' => 'Job Application',
+                    'source_group' => 'job_application',
+                    'title' => 'Follow-up attempt '.$followUp->attempt_number,
+                    'lead_title' => $followUp->application?->company_name.' — '.$followUp->application?->position,
+                    'person' => $followUp->application?->position,
+                    'address' => '',
+                    'meta' => $followUp->application?->company_name,
+                    'sort_at' => $at->timestamp,
+                    'url' => route('admin.job_applications.show', $followUp->job_application_id).'#job-follow-up-'.$followUp->id,
+                    'lead_url' => null,
+                    'description' => $followUp->notes ?: 'LGE Jobs follow-up is due.',
+                    'date' => $at->toDateString(),
+                    'time_label' => $at->format('g:i A'),
+                    'schedule_from' => $at->toIso8601String(),
+                    'schedule_to' => null,
+                    'is_done' => false,
+                    'meeting_attended' => false,
+                    'status' => $followUp->status,
+                ];
+            })->values();
+
+        return $activityEvents->concat($followUpEvents)->sortBy('sort_at')->values();
+    }
+
+    /** Return the current Developer's assigned interview and assessment events in the shared dashboard calendar format. */
+    protected function developerDashboardCalendarEvents(int $userId, Carbon $startDate, Carbon $endDate)
+    {
+        return \Webkul\Lead\Models\DeveloperJobActivity::query()
+            ->with('application:id,company_name,position')
+            ->where('assigned_developer_id', $userId)
+            ->where('status', '<>', 'cancelled')
+            ->where(function ($query) use ($startDate, $endDate) {
+                $query->whereBetween('scheduled_start', [$startDate, $endDate])
+                    ->orWhereBetween('deadline', [$startDate, $endDate])
+                    ->orWhereBetween('completed_at', [$startDate, $endDate]);
+            })
+            ->orderByRaw('COALESCE(scheduled_start, deadline, completed_at) ASC')
+            ->limit(500)
+            ->get()
+            ->map(function ($activity) {
+                $at = $activity->status === 'completed' && $activity->completed_at
+                    ? $activity->completed_at
+                    : ($activity->type === 'interview'
+                        ? ($activity->scheduled_start ?? $activity->completed_at)
+                        : ($activity->deadline ?? $activity->completed_at));
+                $at = Carbon::parse($at)->timezone(config('app.timezone'));
+                $isInterview = $activity->type === 'interview';
+
+                return [
+                    'id' => 'developer-activity-'.$activity->id,
+                    'activity_id' => $activity->id,
+                    'type' => $isInterview ? 'Interview' : 'Assessment',
+                    'activity_type' => $activity->type,
+                    'source' => 'Job Application',
+                    'source_group' => 'job_application',
+                    'title' => $activity->title,
+                    'lead_title' => $activity->application?->company_name.' — '.$activity->application?->position,
+                    'person' => $activity->application?->position,
+                    'address' => '',
+                    'meta' => $activity->application?->company_name,
+                    'sort_at' => $at->timestamp,
+                    'url' => route('admin.developer.activities.show', $activity->id),
+                    'lead_url' => null,
+                    'description' => str($activity->instructions ?: $activity->review ?: '')->limit(120)->toString(),
+                    'date' => $at->toDateString(),
+                    'time_label' => $at->format('g:i A'),
+                    'schedule_from' => $activity->scheduled_start?->timezone(config('app.timezone'))->toIso8601String(),
+                    'schedule_to' => $activity->scheduled_end?->timezone(config('app.timezone'))->toIso8601String(),
+                    'is_done' => $activity->status === 'completed',
+                    'meeting_attended' => $activity->status === 'completed' && $activity->type === 'interview',
+                    'status' => $activity->status,
+                ];
+            })->values();
     }
 
     /**
@@ -299,6 +474,7 @@ class DashboardController extends Controller
             ->join('leads', 'lead_activities.lead_id', '=', 'leads.id')
             ->where('activities.type', 'meeting')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->whereIn('activities.user_id', $visibleUserIds)
             ->whereBetween('activities.schedule_from', [$startDate, $endDate]);
 
@@ -315,6 +491,7 @@ class DashboardController extends Controller
         $leadQuery = DB::table('leads')
             ->leftJoin('lead_pipeline_stages', 'leads.lead_pipeline_stage_id', '=', 'lead_pipeline_stages.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->whereNotNull('leads.closed_at')
             ->whereBetween('leads.closed_at', [$startDate, $endDate])
             ->whereIn('lead_pipeline_stages.code', ['won', 'lost']);
@@ -330,7 +507,7 @@ class DashboardController extends Controller
         $wonLeads = (int) ($leadStats->won_leads ?? 0);
         $lostLeads = (int) ($leadStats->lost_leads ?? 0);
         $outcomeLeads = $wonLeads + $lostLeads;
-        $days = max(1, $startDate->diffInDays($endDate) + 1);
+        $days = max(1, (int) $startDate->diffInDays($endDate, true) + 1);
 
         return [
             'period' => [
@@ -394,6 +571,7 @@ class DashboardController extends Controller
         $leadQuery = DB::table('leads')
             ->leftJoin('lead_pipeline_stages', 'leads.lead_pipeline_stage_id', '=', 'lead_pipeline_stages.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->whereNotNull('leads.closed_at')
             ->whereBetween('leads.closed_at', [$startDate, $endDate])
             ->whereIn('lead_pipeline_stages.code', ['won', 'lost']);
@@ -444,7 +622,7 @@ class DashboardController extends Controller
         $visibleUserIds = app(SourceAccessService::class)->getActiveRoleTeamUserIds();
 
         $totalCreated = (int) $this->applyBdeCreatedLeadScope(
-            DB::table('leads')->whereNull('leads.deleted_at'),
+            DB::table('leads')->whereNull('leads.deleted_at')->whereNull('leads.archived_at'),
             $userId
         )
             ->whereBetween('leads.created_at', [$startDate, $endDate])
@@ -461,6 +639,7 @@ class DashboardController extends Controller
 
         $followups = (int) DB::table('leads')
             ->whereNull('deleted_at')
+            ->whereNull('archived_at')
             ->whereIn('user_id', $visibleUserIds)
             ->whereNotNull('next_followup_date')
             ->whereBetween('next_followup_date', [$startDate, $endDate])
@@ -473,6 +652,7 @@ class DashboardController extends Controller
                 ->join('leads', 'lead_activities.lead_id', '=', 'leads.id')
                 ->where('activities.type', 'meeting')
                 ->whereNull('leads.deleted_at')
+                ->whereNull('leads.archived_at')
                 ->whereBetween('activities.schedule_from', [$startDate, $endDate]),
             $userId
         )
@@ -483,6 +663,7 @@ class DashboardController extends Controller
             DB::table('leads')
                 ->leftJoin('lead_pipeline_stages', 'leads.lead_pipeline_stage_id', '=', 'lead_pipeline_stages.id')
                 ->whereNull('leads.deleted_at')
+                ->whereNull('leads.archived_at')
                 ->where(function ($query) use ($startDate, $endDate) {
                     $query
                         ->whereBetween('leads.closed_at', [$startDate, $endDate])
@@ -538,6 +719,7 @@ class DashboardController extends Controller
 
         $created = (int) DB::table('leads')
             ->whereNull('deleted_at')
+            ->whereNull('archived_at')
             ->whereIn('lead_owner_id', $visibleUserIds)
             ->whereBetween('created_at', [$startDate, $endDate])
             ->distinct('id')
@@ -558,6 +740,7 @@ class DashboardController extends Controller
                 ->join('leads', 'lead_activities.lead_id', '=', 'leads.id')
                 ->where('activities.type', 'meeting')
                 ->whereNull('leads.deleted_at')
+                ->whereNull('leads.archived_at')
                 ->whereBetween('activities.schedule_from', [$startDate, $endDate]),
             $userId
         )
@@ -568,6 +751,7 @@ class DashboardController extends Controller
             DB::table('leads')
                 ->leftJoin('lead_pipeline_stages', 'leads.lead_pipeline_stage_id', '=', 'lead_pipeline_stages.id')
                 ->whereNull('leads.deleted_at')
+                ->whereNull('leads.archived_at')
                 ->where(function ($query) use ($startDate, $endDate) {
                     $query
                         ->whereBetween('leads.closed_at', [$startDate, $endDate])
@@ -642,7 +826,8 @@ class DashboardController extends Controller
 
         $leadBase = DB::table('leads')
             ->leftJoin('lead_pipeline_stages', 'leads.lead_pipeline_stage_id', '=', 'lead_pipeline_stages.id')
-            ->whereNull('leads.deleted_at');
+            ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at');
 
         $sourceAccessService->applyOriginatingCallingOwnerTableScope($leadBase, $userId);
 
@@ -667,6 +852,7 @@ class DashboardController extends Controller
         $outcomeQuery = DB::table('leads')
             ->leftJoin('lead_pipeline_stages', 'leads.lead_pipeline_stage_id', '=', 'lead_pipeline_stages.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->whereNotNull('leads.closed_at');
 
         $sourceAccessService->applyOriginatingCallingOwnerTableScope($outcomeQuery, $userId);
@@ -688,7 +874,8 @@ class DashboardController extends Controller
             ->join('lead_activities', 'activities.id', '=', 'lead_activities.activity_id')
             ->join('leads', 'lead_activities.lead_id', '=', 'leads.id')
             ->where('activities.type', 'meeting')
-            ->whereNull('leads.deleted_at');
+            ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at');
 
         $sourceAccessService->applyOriginatingCallingOwnerTableScope($meetingCount, $userId);
 
@@ -724,6 +911,43 @@ class DashboardController extends Controller
         ];
     }
 
+    /** LGE Jobs hiring metrics for the shared LGE dashboard summary component. */
+    protected function lgeJobsSummary(Carbon $startDate, Carbon $endDate): array
+    {
+        $applications = app(\Webkul\Lead\Repositories\JobApplicationRepository::class)->query()
+            ->whereBetween('application_date', [$startDate->toDateString(), $endDate->toDateString()]);
+        $counts = (clone $applications)->selectRaw("COUNT(*) as total")
+            ->selectRaw("SUM(bucket = 'follow_up') as follow_up")
+            ->selectRaw("SUM(bucket = 'interview') as interview")
+            ->selectRaw("SUM(bucket = 'assessment') as assessment")
+            ->selectRaw("SUM(bucket = 'won') as won")
+            ->selectRaw("SUM(bucket = 'lost') as lost")
+            ->first();
+        $won = (int) ($counts->won ?? 0);
+        $lost = (int) ($counts->lost ?? 0);
+        $closed = $won + $lost;
+
+        return [
+            'type' => 'linkedin',
+            'period' => ['start' => $startDate->toDateString(), 'end' => $endDate->toDateString()],
+            'linkedin' => [
+                'requests' => (int) ($counts->total ?? 0),
+                'accepted' => (int) ($counts->follow_up ?? 0),
+                'responses' => (int) ($counts->interview ?? 0),
+                'forwarded' => (int) ($counts->assessment ?? 0),
+                'acceptance_rate' => 0,
+                'response_rate' => 0,
+            ],
+            'meetings' => ['booked' => $won, 'percent' => $closed ? round(($won / $closed) * 100, 1) : 0],
+            'outcomes' => [
+                'won' => $won,
+                'lost' => $lost,
+                'won_percent' => $closed ? round(($won / $closed) * 100) : 0,
+                'lost_percent' => $closed ? round(($lost / $closed) * 100) : 0,
+            ],
+        ];
+    }
+
     /**
      * Returns compact SDR lead work queues.
      */
@@ -751,6 +975,10 @@ class DashboardController extends Controller
         $showMeetings = request()->has('show_meetings')
             ? request()->boolean('show_meetings')
             : $variant === 'lead_clouser';
+
+        if ($variant === 'lge_jobs') {
+            return response()->json($this->lgeJobsLeadSections($todayStart, $todayEnd));
+        }
 
         if ($variant === 'bde') {
             return response()->json($this->bdeLeadSections($userId, $todayStart, $todayEnd));
@@ -830,6 +1058,7 @@ class DashboardController extends Controller
             ->leftJoin('organizations', 'persons.organization_id', '=', 'organizations.id')
             ->leftJoin('lead_sources', 'leads.lead_source_id', '=', 'lead_sources.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->where('leads.user_id', $userId)
             ->whereNotNull('leads.next_followup_date')
             ->whereBetween('leads.next_followup_date', [$todayStart, $todayEnd]);
@@ -900,6 +1129,70 @@ class DashboardController extends Controller
         ]);
     }
 
+    /** Today's interviews and assessment deadlines, scoped to LGE Jobs-visible applications. */
+    protected function lgeJobsLeadSections(Carbon $todayStart, Carbon $todayEnd): array
+    {
+        $visibleApplications = app(\Webkul\Lead\Repositories\JobApplicationRepository::class)->query();
+        $base = \Webkul\Lead\Models\DeveloperJobActivity::query()
+            ->with('application:id,company_name,position')
+            ->whereIn('job_application_id', (clone $visibleApplications)->select('job_applications.id'))
+            ->where('status', '<>', 'cancelled')
+            ->where(function ($query) use ($todayStart, $todayEnd) {
+                $query->whereBetween('scheduled_start', [$todayStart, $todayEnd])
+                    ->orWhereBetween('deadline', [$todayStart, $todayEnd]);
+            });
+        $interviews = (clone $base)->where('type', 'interview')->count();
+        $assessments = (clone $base)->where('type', 'assessment')->count();
+        $events = (clone $base)->orderByRaw('COALESCE(scheduled_start, deadline) ASC')->limit(100)->get()
+            ->map(function ($activity) {
+                $at = $activity->type === 'interview' ? $activity->scheduled_start : $activity->deadline;
+                $at = Carbon::parse($at)->timezone(config('app.timezone'));
+                return $this->mapDashboardCalendarItem([
+                    'id' => 'lge-job-'.$activity->id,
+                    'type' => $activity->type === 'interview' ? 'Interview' : 'Assessment',
+                    'source' => 'Job Application',
+                    'title' => $activity->title,
+                    'person' => $activity->application?->position,
+                    'fallback_meta' => $activity->application?->company_name,
+                    'at' => $at,
+                    'url' => route('admin.job_applications.show', $activity->job_application_id).'#job-activity-'.$activity->id,
+                    'lead_url' => route('admin.job_applications.show', $activity->job_application_id),
+                ], false);
+            })->values();
+
+        $followUpEvents = \Webkul\Lead\Models\JobApplicationFollowUp::query()
+            ->with('application:id,company_name,position')
+            ->where('status', 'pending')
+            ->whereBetween('scheduled_at', [$todayStart, $todayEnd])
+            ->whereHas('application', fn ($query) => $query
+                ->where('bucket', 'follow_up')
+                ->whereIn('id', (clone $visibleApplications)->select('job_applications.id')))
+            ->orderBy('scheduled_at')
+            ->limit(100)
+            ->get()
+            ->map(fn ($followUp) => $this->mapDashboardCalendarItem([
+                'id' => 'lge-job-follow-up-'.$followUp->id,
+                'type' => 'Follow-up',
+                'source' => 'Job Application',
+                'title' => 'Follow-up attempt '.$followUp->attempt_number,
+                'person' => $followUp->application?->position,
+                'fallback_meta' => $followUp->application?->company_name,
+                'at' => Carbon::parse($followUp->scheduled_at)->timezone(config('app.timezone')),
+                'url' => route('admin.job_applications.show', $followUp->job_application_id).'#job-follow-up-'.$followUp->id,
+                'lead_url' => route('admin.job_applications.show', $followUp->job_application_id),
+            ], false));
+
+        $events = $events->concat($followUpEvents)->sortBy('start')->values();
+
+        return [
+            'summary' => ['meetings' => $interviews, 'followups' => $assessments, 'total' => $interviews + $assessments + $followUpEvents->count()],
+            'today_calendar' => $events,
+            'calendar_date' => $todayStart->toDateString(),
+            'show_us_features' => false,
+            'show_meetings' => true,
+        ];
+    }
+
     protected function dataScraperLeadSections(int $userId, Carbon $todayStart, Carbon $todayEnd): array
     {
         $followupsBase = $this->applyDataScraperWorkLeadScope(
@@ -908,6 +1201,7 @@ class DashboardController extends Controller
                 ->leftJoin('organizations', 'persons.organization_id', '=', 'organizations.id')
                 ->leftJoin('lead_sources', 'leads.lead_source_id', '=', 'lead_sources.id')
                 ->whereNull('leads.deleted_at')
+                ->whereNull('leads.archived_at')
                 ->whereNull('leads.lead_disqualification_reason')
                 ->whereNotNull('leads.next_followup_date')
                 ->whereBetween('leads.next_followup_date', [$todayStart, $todayEnd]),
@@ -975,6 +1269,7 @@ class DashboardController extends Controller
             ->leftJoin('organizations', 'persons.organization_id', '=', 'organizations.id')
             ->leftJoin('lead_sources', 'leads.lead_source_id', '=', 'lead_sources.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->where('leads.user_id', $userId)
             ->whereNotNull('leads.next_followup_date')
             ->whereBetween('leads.next_followup_date', [$todayStart, $todayEnd]);
@@ -1036,6 +1331,13 @@ class DashboardController extends Controller
         $selectedDate = $date
             ? Carbon::parse($date, config('app.timezone'))
             : Carbon::now(config('app.timezone'));
+
+        if ($viewType === 'day') {
+            return [
+                $selectedDate->copy()->startOfDay(),
+                $selectedDate->copy()->endOfDay(),
+            ];
+        }
 
         if ($viewType === 'month') {
             return [
@@ -1167,6 +1469,7 @@ class DashboardController extends Controller
             ->leftJoin('organizations', 'persons.organization_id', '=', 'organizations.id')
             ->leftJoin('lead_sources', 'leads.lead_source_id', '=', 'lead_sources.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->where('leads.user_id', $userId)
             ->whereNotNull('leads.next_followup_date')
             ->whereBetween('leads.next_followup_date', [$startDate, $endDate]);
@@ -1250,6 +1553,7 @@ class DashboardController extends Controller
             || bouncer()->hasPermission('lead_clouser_dashboard')
             || bouncer()->hasPermission('lge_dashboard')
             || bouncer()->hasPermission('data_scraper_dashboard')
+            || bouncer()->hasPermission('job_applications_dashboard')
         ) {
             return;
         }
@@ -1268,7 +1572,10 @@ class DashboardController extends Controller
 
     protected function canViewDashboardCalendar(): bool
     {
-        return bouncer()->hasPermission('role_dashboard_calendar_view');
+        return bouncer()->hasPermission('role_dashboard_calendar_view')
+            || app(\Webkul\Lead\Services\DeveloperJobActivityService::class)->isDeveloper()
+            || bouncer()->hasPermission('job_applications_today_calendar')
+            || bouncer()->hasPermission('job_applications_calendar');
     }
 
     protected function abortUnlessDashboardRole(string $variant): void
@@ -1285,6 +1592,8 @@ class DashboardController extends Controller
             'lge'          => $sourceAccessService->isLgeUser(),
             'data_scraper' => $sourceAccessService->isDeDataScraperUser(),
             'lead_clouser' => $sourceAccessService->isLeadCloserUser(),
+            'developer' => app(\Webkul\Lead\Services\DeveloperJobActivityService::class)->isDeveloper(),
+            'lge_jobs' => bouncer()->hasPermission('job_applications'),
             default        => false,
         };
 
@@ -1301,10 +1610,20 @@ class DashboardController extends Controller
             return false;
         }
 
-        $roleName = strtolower(trim((string) $role->name));
+        $roleName = $this->normalizedRoleName((string) $role->name);
 
         return $role->permission_type === 'all'
             || in_array($roleName, ['admin', 'administrator', 'super admin'], true);
+    }
+
+    protected function normalizedRoleName(string $name): string
+    {
+        return mb_strtolower(trim(str_replace(['–', '—'], '-', $name)));
+    }
+
+    protected function isRoleName(string $actual, string $expected): bool
+    {
+        return preg_match('/^'.preg_quote($expected, '/').'$/u', $actual) === 1;
     }
 
     /**

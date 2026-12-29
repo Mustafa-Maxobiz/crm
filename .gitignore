@@ -21,6 +21,11 @@ npm-debug.log
 package-lock.json
 /playwright-report
 /tests/
+!/tests/
+/tests/*
+!/tests/Unit/
+/tests/Unit/*
+!/tests/Unit/FollowupCycleBaselineTest.php
 /public/css
 /public/js
 /public/hot
@@ -41,3 +46,34 @@ node_modules/
 
 *.zip
 .phpunit.cache/
+!/tests/Integration/
+/tests/Integration/*
+!/tests/Integration/bootstrap.php
+!/tests/Integration/IntegrationTestCase.php
+!/tests/Integration/ArchivedLeadReintroductionTest.php
+/.phpunit.integration.cache/
+!/tests/Integration/ArchivedLeadConcurrencyTest.php
+!/tests/Integration/DeveloperJobActivitiesTest.php
+!/tests/Integration/concurrent-worker.php
+/.env.integration.local
+!/tests/Integration/NotificationInboxTest.php
+!/tests/Integration/SchedulingDateValidationTest.php
+
+# Reproducible admin frontend dependencies and realtime tests.
+!/packages/Webkul/Admin/package-lock.json
+!/tests/Integration/CrmRealtimeTest.php
+
+!/tests/Integration/JobApplicationsTest.php
+!/tests/Integration/DashboardRoleRedirectsTest.php
+!/tests/Integration/run.sh
+!/tests/Integration/realtime-browser-fixture.php
+!/tests/Integration/realtime-browser.cjs
+!/tests/Integration/run-realtime-browser.sh
+
+# Isolated Docker credentials
+/.env.docker
+/.env.docker.*
+!/.env.docker.example
+
+/docker/composer-cache/*
+!/docker/composer-cache/.gitkeep

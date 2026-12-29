@@ -100,9 +100,9 @@ class Lead extends AbstractReporting
             return $period;
         }
 
-        $diffInDays = $this->startDate->diffInDays($this->endDate);
-        $diffInMonths = $this->startDate->diffInMonths($this->endDate);
-        $diffInYears = $this->startDate->diffInYears($this->endDate);
+        $diffInDays = (int) $this->startDate->diffInDays($this->endDate, true);
+        $diffInMonths = (int) $this->startDate->diffInMonths($this->endDate, true);
+        $diffInYears = (int) $this->startDate->diffInYears($this->endDate, true);
 
         if ($diffInYears > 3) {
             return 'year';
@@ -161,7 +161,7 @@ class Lead extends AbstractReporting
      */
     public function getAverageLeadsPerDay($startDate, $endDate): float
     {
-        $days = $startDate->diffInDays($endDate);
+        $days = (int) $startDate->diffInDays($endDate, true);
 
         if ($days == 0) {
             return 0;

@@ -18,51 +18,41 @@
 
                         <x-slot:content>
                             <div class="grid gap-4">
-                                <div class="flex gap-4 max-sm:flex-wrap">
-                                    <x-admin::form.control-group class="w-full">
-                                        <x-admin::form.control-group.label class="required">
-                                            Schedule From
-                                        </x-admin::form.control-group.label>
+                                <v-schedule-zone :prospect-zone="schedulingContext.customer_timezone" default-mode="us">
+                                    <div class="flex gap-4 max-sm:flex-wrap">
+                                        <x-admin::form.control-group class="w-full">
+                                            <x-admin::form.control-group.label class="required">
+                                                Schedule From
+                                            </x-admin::form.control-group.label>
 
-                                        <x-admin::form.control-group.control
-                                            type="datetime"
-                                            name="schedule_from"
-                                            v-model="meetingScheduleFrom"
-                                            rules="required"
-                                            label="Schedule From"
-                                        />
+                                            <x-admin::form.control-group.control
+                                                type="zoned-datetime"
+                                                name="schedule_from"
+                                                v-model="meetingScheduleFrom"
+                                                rules="required|zoned_datetime"
+                                                label="Schedule From"
+                                            />
 
-                                        <x-admin::form.control-group.error control-name="schedule_from" />
-                                    </x-admin::form.control-group>
+                                            <x-admin::form.control-group.error control-name="schedule_from" />
+                                        </x-admin::form.control-group>
 
-                                    <x-admin::form.control-group class="w-full">
-                                        <x-admin::form.control-group.label class="required">
-                                            Schedule To
-                                        </x-admin::form.control-group.label>
+                                        <x-admin::form.control-group class="w-full">
+                                            <x-admin::form.control-group.label class="required">
+                                                Schedule To
+                                            </x-admin::form.control-group.label>
 
-                                        <x-admin::form.control-group.control
-                                            type="datetime"
-                                            name="schedule_to"
-                                            v-model="meetingScheduleTo"
-                                            rules="required|after_datetime:@schedule_from"
-                                            label="Schedule To"
-                                        />
+                                            <x-admin::form.control-group.control
+                                                type="zoned-datetime"
+                                                name="schedule_to"
+                                                v-model="meetingScheduleTo"
+                                                rules="required|zoned_datetime|after_datetime:@schedule_from"
+                                                label="Schedule To"
+                                            />
 
-                                        <x-admin::form.control-group.error control-name="schedule_to" />
-                                    </x-admin::form.control-group>
-                                </div>
-
-                                <div class="grid gap-3 md:grid-cols-2">
-                                    @include('admin::leads.components.scheduling-time-preview', [
-                                        'value' => 'meetingScheduleFrom',
-                                        'label' => 'Meeting Start Preview',
-                                    ])
-
-                                    @include('admin::leads.components.scheduling-time-preview', [
-                                        'value' => 'meetingScheduleTo',
-                                        'label' => 'Meeting End Preview',
-                                    ])
-                                </div>
+                                            <x-admin::form.control-group.error control-name="schedule_to" />
+                                        </x-admin::form.control-group>
+                                    </div>
+                                </v-schedule-zone>
 
                                 <x-admin::form.control-group>
                                     <x-admin::form.control-group.label class="required">

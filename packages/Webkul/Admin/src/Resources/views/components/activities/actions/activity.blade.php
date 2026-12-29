@@ -11,7 +11,7 @@
         class="flex h-[74px] w-[84px] flex-col items-center justify-center gap-1 rounded-lg border border-transparent bg-blue-200 font-medium text-blue-800 transition-all hover:border-blue-400"
         @click="$refs.actionComponent.openModal('mail')"
     >
-        <span class="icon-activity text-2xl dark:!text-blue-800"></span>
+        <span class="icon-activity text-2xl dark:!text-blue-300"></span>
 
         @lang('admin::app.components.activities.actions.activity.btn')
     </button>
@@ -25,6 +25,7 @@
         ref="actionComponent"
         :entity="{{ json_encode($entity) }}"
         entity-control-name="{{ $entityControlName }}"
+        prospect-zone="{{ $entityControlName === 'lead_id' ? app(\Webkul\Lead\Services\UsStateTimezoneService::class)->timezoneFromPerson(data_get($entity, 'person')) : null }}"
     ></v-activity>
 
     {!! view_render_event('admin.components.activities.actions.activity.after') !!}
@@ -136,39 +137,41 @@
                             </x-admin::form.control-group>
 
                             <!-- Schedule Date -->
-                            <div class="flex gap-4">
-                                <!-- Started From -->
-                                <x-admin::form.control-group class="w-full">
-                                    <x-admin::form.control-group.label class="required">
-                                        @lang('admin::app.components.activities.actions.activity.schedule-from')
-                                    </x-admin::form.control-group.label>
+                            <v-schedule-zone :prospect-zone="prospectZone">
+                                <div class="flex gap-4">
+                                    <!-- Started From -->
+                                    <x-admin::form.control-group class="w-full">
+                                        <x-admin::form.control-group.label class="required">
+                                            @lang('admin::app.components.activities.actions.activity.schedule-from')
+                                        </x-admin::form.control-group.label>
                                     
-                                    <x-admin::form.control-group.control
-                                        type="datetime"
-                                        name="schedule_from"
-                                        rules="required"
-                                        :label="trans('admin::app.components.activities.actions.activity.schedule-from')"
-                                    />
+                                        <x-admin::form.control-group.control
+                                            type="zoned-datetime"
+                                            name="schedule_from"
+                                            rules="required|zoned_datetime"
+                                            :label="trans('admin::app.components.activities.actions.activity.schedule-from')"
+                                        />
 
-                                    <x-admin::form.control-group.error control-name="schedule_from" />
-                                </x-admin::form.control-group>
+                                        <x-admin::form.control-group.error control-name="schedule_from" />
+                                    </x-admin::form.control-group>
                                 
-                                <!-- Started To -->
-                                <x-admin::form.control-group class="w-full">
-                                    <x-admin::form.control-group.label class="required">
-                                        @lang('admin::app.components.activities.actions.activity.schedule-to')
-                                    </x-admin::form.control-group.label>
+                                    <!-- Started To -->
+                                    <x-admin::form.control-group class="w-full">
+                                        <x-admin::form.control-group.label class="required">
+                                            @lang('admin::app.components.activities.actions.activity.schedule-to')
+                                        </x-admin::form.control-group.label>
                                     
-                                    <x-admin::form.control-group.control
-                                        type="datetime"
-                                        name="schedule_to"
-                                        rules="required|after_datetime:@schedule_from"
-                                        :label="trans('admin::app.components.activities.actions.activity.schedule-to')"
-                                    />
+                                        <x-admin::form.control-group.control
+                                            type="zoned-datetime"
+                                            name="schedule_to"
+                                            rules="required|zoned_datetime|after_datetime:@schedule_from"
+                                            :label="trans('admin::app.components.activities.actions.activity.schedule-to')"
+                                        />
 
-                                    <x-admin::form.control-group.error control-name="schedule_to" />
-                                </x-admin::form.control-group>
-                            </div>
+                                        <x-admin::form.control-group.error control-name="schedule_to" />
+                                    </x-admin::form.control-group>
+                                </div>
+                            </v-schedule-zone>
 
                             <!-- Location -->
                             <x-admin::form.control-group class="!mb-0">
@@ -217,6 +220,8 @@
                     required: true,
                     default: () => {}
                 },
+
+                prospectZone: { type: String, default: null },
 
                 entityControlName: {
                     type: String,

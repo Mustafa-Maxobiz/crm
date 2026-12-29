@@ -54,7 +54,7 @@ function isLeadMutatingRequest(config = {}) {
 
     const url = String(config.url || "");
 
-    return /\/admin\/leads(\/|$|\?)/i.test(url) || /admin\/leads(\/|$|\?)/i.test(url);
+    return /(?:^|\/)admin\/(?:leads|activities|job-applications|developer\/activities)(?:\/|$|\?)/i.test(url);
 }
 
 function dispatchToSubscribers(message) {
@@ -104,6 +104,7 @@ axios.interceptors.response.use(
 
 window.crmLeadsSync = {
     notify,
+    receive: dispatchToSubscribers,
     subscribe(handler) {
         if (typeof handler !== "function") {
             return () => {};

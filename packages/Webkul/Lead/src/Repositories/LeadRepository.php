@@ -501,7 +501,7 @@ class LeadRepository extends Repository
                 $data['next_followup_date'] = $this->followupScheduleService->calculateNext(
                     $existingLead,
                     Carbon::now(),
-                    (int) ($existingLead->followup_count ?? 0)
+                    $existingLead ? $this->followupScheduleService->currentCycleCompletedAttempts($existingLead) : 0
                 );
                 $data['followup_rule_group_id'] = $this->followupScheduleService->settings($existingLead)['rule_id'] ?? null;
             } elseif ($this->isFollowUpStageId($targetStageId)) {
@@ -509,7 +509,7 @@ class LeadRepository extends Repository
                 $data['next_followup_date'] = $this->followupScheduleService->calculateNext(
                     $existingLead,
                     Carbon::now(),
-                    (int) ($existingLead->followup_count ?? 0)
+                    $existingLead ? $this->followupScheduleService->currentCycleCompletedAttempts($existingLead) : 0
                 );
                 $data['followup_rule_group_id'] = $this->followupScheduleService->settings($existingLead)['rule_id'] ?? null;
             } else {

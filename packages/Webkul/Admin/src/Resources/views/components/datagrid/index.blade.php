@@ -99,6 +99,8 @@
                     required: true,
                 },
 
+                realtime: { type: Boolean, default: false },
+
                 fixedHeight: {
                     type: Boolean,
                     default: false,
@@ -182,7 +184,11 @@
 
             mounted() {
                 this.boot();
+                if (this.realtime) this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => {
+                    if (!this.isLoading && !this.applied.massActions.indices.length) this.get();
+                });
             },
+            beforeUnmount() { this.unsubscribeRealtime?.(); },
 
             methods: {
                 /**

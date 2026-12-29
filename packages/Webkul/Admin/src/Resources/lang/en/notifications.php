@@ -1,0 +1,33 @@
+<?php
+
+return [
+    'title' => 'Notifications',
+    'activities' => 'My Activities',
+    'all' => 'All',
+    'read' => 'Read',
+    'unread' => 'Unread',
+    'mark-read' => 'Mark as read',
+    'mark-all-read' => 'Mark all as read',
+    'marked-read' => 'Notification marked as read.',
+    'marked-all-read' => 'Notifications marked as read.',
+    'view-all' => 'View all notifications',
+    'view-details' => 'View details',
+    'empty' => 'No notifications found.',
+    'load-more' => 'Load more',
+    'loading' => 'Loading…',
+    'load-error' => 'Unable to load more notifications. Please retry.',
+    'end' => 'You have reached the end of your notification history.',
+    'restricted-record' => 'Record unavailable',
+    'restricted-followup' => 'Follow-up reminder (record unavailable)',
+    'no-activities' => 'No activities found for these filters.',
+    'status' => 'Status',
+    'period' => 'Period',
+    'scheduled-at' => 'Scheduled / due',
+    'apply' => 'Apply filters',
+    'statuses' => [
+        'all' => 'All statuses', 'scheduled' => 'Scheduled', 'overdue' => 'Overdue',
+        'in_progress' => 'In progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled',
+    ],
+    'periods' => ['all' => 'All dates', 'today' => 'Today', 'week' => 'This week', 'month' => 'This month', 'custom' => 'Selected dates'],
+    'sources' => ['sales' => 'CRM', 'job' => 'Job application', 'developer' => 'Developer activity'],
+];

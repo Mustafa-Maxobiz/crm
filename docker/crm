@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+if [[ "${1:-}" == init-env ]]; then
+    if [[ -e .env.docker ]]; then
+        echo '.env.docker already exists; refusing to overwrite credentials.'
+        exit 0
+    fi
+    python3 - <<'PYENV'
+from pathlib import Path
+import base64, secrets, os
+values = {
+    'CRM_DOCKER_APP_KEY': 'base64:' + base64.b64encode(secrets.token_bytes(32)).decode(),
+    'CRM_DOCKER_DB_PASSWORD': secrets.token_hex(24),
+    'CRM_DOCKER_MYSQL_ROOT_PASSWORD': secrets.token_hex(32),
+    'CRM_DOCKER_REDIS_PASSWORD': secrets.token_hex(24),
+    'CRM_DOCKER_REVERB_ID': secrets.token_hex(12),
+    'CRM_DOCKER_REVERB_KEY': secrets.token_hex(20),
+    'CRM_DOCKER_REVERB_SECRET': secrets.token_hex(32),
+    'CRM_DOCKER_ADMIN_PASSWORD': secrets.token_urlsafe(24),
+}
+with open('.env.docker', 'x', encoding='utf-8') as f:
+    for line in Path('.env.docker.example').read_text().splitlines():
+        key = line.split('=', 1)[0]
+        f.write(key + '=' + values[key] + '\n' if key in values else line + '\n')
+os.chmod('.env.docker', 0o600)
+PYENV
+    echo 'Created private .env.docker. Existing .env was not read or changed.'
+    exit 0
+fi
+[[ -r .env.docker ]] || { echo 'Run ./docker/crm init-env first.' >&2; exit 1; }
+# Do not let inherited variables override the isolated project or secret file.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_ENV_FILES
+while IFS= read -r name; do
+    [[ "$name" == CRM_DOCKER_* ]] && unset "$name"
+done < <(compgen -e)
+exec docker compose --project-name crm-docker --env-file .env.docker -f compose.yaml "$@"

@@ -4,6 +4,7 @@ namespace Webkul\Lead\Models;
 
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,7 +23,9 @@ use Webkul\User\Models\UserProxy;
 
 class Lead extends Model implements LeadContract
 {
-    use CustomAttribute, LogsActivity, SoftDeletes;
+    use CustomAttribute, LogsActivity, SoftDeletes {
+        LogsActivity::booted as protected registerLeadActivityListeners;
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -41,6 +44,8 @@ class Lead extends Model implements LeadContract
         'last_followup_date',
         'followup_notes',
         'followup_rule_group_id',
+        'archive_after_attempts_override',
+        'archive_after_days_override',
         'lead_disqualification_reason',
         'lead_disqualification_comment',
         'lead_disqualified_at',
@@ -66,6 +71,8 @@ class Lead extends Model implements LeadContract
      * @var array
      */
     protected $casts = [
+        'archived_at'         => 'datetime:D M d, Y h:i A',
+        'archive_days_baseline_at' => 'datetime:D M d, Y h:i A',
         'closed_at'           => 'datetime:D M d, Y h:i A',
         'deleted_at'          => 'datetime:D M d, Y h:i A',
         'expected_close_date' => 'date:D M d, Y',
@@ -73,6 +80,15 @@ class Lead extends Model implements LeadContract
         'last_followup_date'  => 'datetime:D M d, Y h:i A',
         'lead_disqualified_at'=> 'datetime:D M d, Y h:i A',
     ];
+
+    protected static function booted(): void
+    {
+        static::registerLeadActivityListeners();
+
+        static::addGlobalScope('active', function (Builder $builder) {
+            $builder->whereNull($builder->getModel()->qualifyColumn('archived_at'));
+        });
+    }
 
     /**
      * The attributes that are appended.
@@ -238,7 +254,7 @@ class Lead extends Model implements LeadContract
 
         $rottenDate = $this->created_at->addDays($this->pipeline->rotten_days);
 
-        return $rottenDate->diffInDays(Carbon::now(), false);
+        return (int) $rottenDate->diffInDays(Carbon::now(), false);
     }
 
     /**

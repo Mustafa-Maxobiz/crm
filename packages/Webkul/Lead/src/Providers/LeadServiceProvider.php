@@ -5,7 +5,12 @@ namespace Webkul\Lead\Providers;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Webkul\Lead\Console\Commands\BackfillLeadTitles;
+use Webkul\Lead\Console\Commands\CaptureSalesNotifications;
+use Webkul\Lead\Console\Commands\ArchiveExpiredLeads;
+use Webkul\Lead\Console\Commands\ReintroduceArchivedLeads;
 use Webkul\Lead\Console\Commands\SendFollowupReminders;
+use Webkul\Lead\Console\Commands\SendDeveloperActivityReminders;
+use Webkul\Lead\Console\Commands\SendJobApplicationFollowUpReminders;
 
 class LeadServiceProvider extends ServiceProvider
 {
@@ -23,7 +28,12 @@ class LeadServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 SendFollowupReminders::class,
+                CaptureSalesNotifications::class,
                 BackfillLeadTitles::class,
+                ArchiveExpiredLeads::class,
+                ReintroduceArchivedLeads::class,
+                SendDeveloperActivityReminders::class,
+                SendJobApplicationFollowUpReminders::class,
             ]);
         }
     }

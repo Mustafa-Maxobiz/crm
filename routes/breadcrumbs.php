@@ -327,6 +327,11 @@ Breadcrumbs::for('settings.deleted_leads', function (BreadcrumbTrail $trail) {
     $trail->push(trans('admin::app.layouts.deleted-leads'), route('admin.settings.deleted_leads.index'));
 });
 
+Breadcrumbs::for('settings.archived_leads', function (BreadcrumbTrail $trail) {
+    $trail->parent('settings');
+    $trail->push(trans('admin::app.layouts.archived-leads'), route('admin.settings.archived_leads.index'));
+});
+
 // Settings > Follow-up Schedule
 Breadcrumbs::for('settings.followup_schedule', function (BreadcrumbTrail $trail) {
     $trail->parent('settings');

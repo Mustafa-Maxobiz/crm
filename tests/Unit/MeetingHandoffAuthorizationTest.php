@@ -49,8 +49,11 @@ describe('MeetingHandoffService::canCurrentUserEditStage', function () {
     it('allows an SDR working owner to edit before handoff completes', function () {
         $sourceAccess = \Mockery::mock(SourceAccessService::class);
         $sourceAccess->shouldReceive('isSdrUser')->andReturn(true);
+        $sourceAccess->shouldReceive('isBdeUser')->andReturn(false);
         $sourceAccess->shouldReceive('isLgeUser')->andReturn(false);
+        $sourceAccess->shouldReceive('isDeDataScraperUser')->andReturn(false);
         $sourceAccess->shouldReceive('canViewLead')->andReturn(true);
+        $sourceAccess->shouldReceive('canEditLead')->andReturn(true);
 
         $service = meetingHandoffServiceWithSourceAccess($sourceAccess);
         $sdr = AccessTestHelpers::user(['id' => 2, 'role_name' => 'sdr']);
@@ -89,8 +92,11 @@ describe('MeetingHandoffService::canInitiateMeetingHandoff', function () {
     it('allows an SDR to initiate handoff while still the working owner', function () {
         $sourceAccess = \Mockery::mock(SourceAccessService::class);
         $sourceAccess->shouldReceive('isSdrUser')->andReturn(true);
+        $sourceAccess->shouldReceive('isBdeUser')->andReturn(false);
         $sourceAccess->shouldReceive('isLgeUser')->andReturn(false);
+        $sourceAccess->shouldReceive('isDeDataScraperUser')->andReturn(false);
         $sourceAccess->shouldReceive('canViewLead')->andReturn(true);
+        $sourceAccess->shouldReceive('canEditLead')->andReturn(true);
 
         $service = meetingHandoffServiceWithSourceAccess($sourceAccess);
         $sdr = AccessTestHelpers::user(['id' => 2, 'role_name' => 'sdr']);
@@ -105,8 +111,11 @@ describe('MeetingHandoffService::canInitiateMeetingHandoff', function () {
     it('allows an SDR to initiate handoff on a shared-queue lead assigned to another worker', function () {
         $sourceAccess = \Mockery::mock(SourceAccessService::class);
         $sourceAccess->shouldReceive('isSdrUser')->andReturn(true);
+        $sourceAccess->shouldReceive('isBdeUser')->andReturn(false);
         $sourceAccess->shouldReceive('isLgeUser')->andReturn(false);
+        $sourceAccess->shouldReceive('isDeDataScraperUser')->andReturn(false);
         $sourceAccess->shouldReceive('canViewLead')->andReturn(true);
+        $sourceAccess->shouldReceive('canEditLead')->andReturn(true);
 
         $service = meetingHandoffServiceWithSourceAccess($sourceAccess);
         $sdr = AccessTestHelpers::user(['id' => 2, 'role_name' => 'sdr']);
@@ -121,7 +130,9 @@ describe('MeetingHandoffService::canInitiateMeetingHandoff', function () {
     it('blocks an SDR after handoff is already complete', function () {
         $sourceAccess = \Mockery::mock(SourceAccessService::class);
         $sourceAccess->shouldReceive('isSdrUser')->andReturn(true);
+        $sourceAccess->shouldReceive('isBdeUser')->andReturn(false);
         $sourceAccess->shouldReceive('isLgeUser')->andReturn(false);
+        $sourceAccess->shouldReceive('isDeDataScraperUser')->andReturn(false);
 
         $service = meetingHandoffServiceWithSourceAccess($sourceAccess);
         $sdr = AccessTestHelpers::user(['id' => 2, 'role_name' => 'sdr']);

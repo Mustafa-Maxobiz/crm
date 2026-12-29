@@ -14,18 +14,28 @@ import { createApp } from "vue/dist/vue.esm-bundler";
 window.app = createApp({
     data() {
         return {
-            isMenuActive: false,
-
-            hoveringMenu: '',
+            sidebarTouchActive: false,
+            sidebarHovered: false,
+            sidebarFocused: false,
+            expandedSidebarMenu: '',
         };
     },
 
-    created() {
-        window.addEventListener('click', this.handleFocusOut);
+    computed: {
+        sidebarExpanded() {
+            return this.sidebarHovered || this.sidebarFocused || this.sidebarTouchActive;
+        },
     },
 
-    beforeDestroy() {
-        window.removeEventListener('click', this.handleFocusOut);
+    mounted() {
+        this.expandedSidebarMenu = this.$refs.sidebar?.querySelector('[data-active-submenu]')?.dataset.menuKey || '';
+        window.addEventListener('resize', this.updateSidebarViewport);
+        window.addEventListener('pointerdown', this.onSidebarPointerDown);
+    },
+
+    beforeUnmount() {
+        window.removeEventListener('resize', this.updateSidebarViewport);
+        window.removeEventListener('pointerdown', this.onSidebarPointerDown);
     },
 
     methods: {
@@ -46,52 +56,53 @@ window.app = createApp({
             }, 100);
         },
 
-        handleMouseOver(event) {
-            if (this.isMenuActive) {
-                return;
-            }
-
-            const parentElement = event.currentTarget.parentElement;
-
-            if (parentElement.classList.contains('sidebar-collapsed')) {
-                parentElement.classList.remove('sidebar-collapsed');
-
-                parentElement.classList.add('sidebar-not-collapsed');
-            }
-
-        },
-
-        handleMouseLeave(event) {
-            if (this.isMenuActive) {
-                return;
-            }
-
-            const parentElement = event.currentTarget.parentElement;
-
-            if (parentElement.classList.contains('sidebar-not-collapsed')) {
-                parentElement.classList.remove('sidebar-not-collapsed');
-
-                parentElement.classList.add('sidebar-collapsed');
+        updateSidebarViewport() {
+            if (window.innerWidth < 1024) {
+                this.sidebarHovered = false;
+                this.sidebarFocused = false;
+                this.sidebarTouchActive = false;
             }
         },
 
-        handleFocusOut(event) {
+        onSidebarEnter(event) {
+            if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+                this.sidebarHovered = true;
+            }
+        },
+
+        onSidebarLeave() {
+            this.sidebarHovered = false;
+        },
+
+        onSidebarFocusIn(event) {
+            // Keyboard navigation should keep the menu readable, but a mouse click
+            // must not prevent automatic collapse when the pointer leaves.
+            this.sidebarFocused = event.target.matches(':focus-visible');
+        },
+
+        onSidebarFocusOut(event) {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+                this.sidebarFocused = false;
+            }
+        },
+
+        onSidebarPointerDown(event) {
             const sidebar = this.$refs.sidebar;
+            if (!sidebar) return;
 
-            if (
-                sidebar &&
-                !sidebar.contains(event.target)
-            ) {
-                this.isMenuActive = false;
-
-                const parentElement = sidebar.parentElement;
-
-                if (parentElement.classList.contains('sidebar-not-collapsed')) {
-                    parentElement.classList.remove('sidebar-not-collapsed');
-
-                    parentElement.classList.add('sidebar-collapsed');
-                }
+            if (!sidebar.contains(event.target)) {
+                this.sidebarTouchActive = false;
+                return;
             }
+
+            this.sidebarFocused = false;
+            // Large touchscreens have no hover. A tap opens the menu only
+            // until the next outside tap, rather than pinning the sidebar.
+            this.sidebarTouchActive = event.pointerType === 'touch';
+        },
+
+        toggleSidebarMenu(key) {
+            this.expandedSidebarMenu = this.expandedSidebarMenu === key ? '' : key;
         },
     },
 });
@@ -108,6 +119,8 @@ import CreateElement from "./plugins/createElement";
 import Draggable from "./plugins/draggable";
 import VueCal from "./plugins/vue-cal";
 import LeadsSync from "./plugins/leads-sync";
+import CrmRealtime from "./plugins/crm-realtime";
+import ScheduleZones from "./scheduling/components";
 
 [
     Admin,
@@ -119,6 +132,8 @@ import LeadsSync from "./plugins/leads-sync";
     VeeValidate,
     VueCal,
     LeadsSync,
+    CrmRealtime,
+    ScheduleZones,
 ].forEach((plugin) => app.use(plugin));
 
 /**

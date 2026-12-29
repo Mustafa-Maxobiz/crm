@@ -18,6 +18,22 @@
 
     <x-slot:menu class="!p-0">
         <div class="grid w-[220px] gap-1 p-1.5">
+            <div
+                class="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-950"
+                :class="{ 'bg-gray-100 dark:bg-gray-950': applied.sort.by === 'recent_activity' && applied.sort.order === 'desc' }"
+                @click="sort('recent_activity', 'desc')"
+            >
+                <span class="icon-sort-down text-2xl"></span>
+                <div class="flex flex-col gap-0.5">
+                    <p class="text-sm font-semibold leading-none text-gray-800 dark:text-white">
+                        @lang('admin::app.leads.index.kanban.toolbar.sort.recent-activity')
+                    </p>
+                    <p class="text-xs leading-none text-gray-600 dark:text-gray-300">
+                        @lang('admin::app.leads.index.kanban.toolbar.sort.recent-activity-desc')
+                    </p>
+                </div>
+            </div>
+
             <!-- Sort by Date (Newest First) -->
             <div
                 class="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-950"

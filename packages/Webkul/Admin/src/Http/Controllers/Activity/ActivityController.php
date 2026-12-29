@@ -5,7 +5,6 @@ namespace Webkul\Admin\Http\Controllers\Activity;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -20,10 +19,8 @@ use Webkul\Admin\Http\Requests\MassDestroyRequest;
 use Webkul\Admin\Http\Requests\MassUpdateRequest;
 use Webkul\Admin\Http\Resources\ActivityResource;
 use Webkul\Attribute\Repositories\AttributeRepository;
-use Webkul\Email\Repositories\EmailRepository;
 use Webkul\Lead\Repositories\LeadRepository;
 use Webkul\Lead\Models\Lead;
-use Webkul\Lead\Services\FollowupScheduleService;
 use Webkul\Lead\Services\MeetingHandoffService;
 use Webkul\Lead\Services\SourceAccessService;
 
@@ -39,8 +36,6 @@ class ActivityController extends Controller
         protected FileRepository $fileRepository,
         protected AttributeRepository $attributeRepository,
         protected LeadRepository $leadRepository,
-        protected EmailRepository $emailRepository,
-        protected FollowupScheduleService $followupScheduleService,
         protected MeetingHandoffService $meetingHandoffService,
         protected SourceAccessService $sourceAccessService,
     ) {}
@@ -74,106 +69,6 @@ class ActivityController extends Controller
 
         return response()->json([
             'activities' => $activities,
-        ]);
-    }
-
-    /**
-     * Returns due follow-up and meeting notifications for the bell.
-     */
-    public function notifications(): JsonResponse
-    {
-        $query = $this->dueFollowupNotificationQuery();
-
-        $followupNotifications = $query
-            ->with(['person'])
-            ->orderBy('leads.next_followup_date')
-            ->get()
-            ->map(function ($lead) {
-                $dueAt = Carbon::parse($lead->next_followup_date);
-                $isUpcoming = $dueAt->greaterThan(Carbon::now());
-
-                return [
-                    'id'            => $lead->id,
-                    'title'         => $isUpcoming
-                        ? 'Follow-up in 15 min: '.$lead->title
-                        : 'Follow-up: '.$lead->title,
-                    'type'          => 'followup',
-                    'comment'       => $lead->followup_notes,
-                    'schedule_from' => $dueAt->toIso8601String(),
-                    'schedule_to'   => null,
-                    'lead_title'    => $lead->title,
-                    'person_name'   => $lead->person?->name,
-                    'edit_url'      => lead_route_for_user('view', $lead->id),
-                ];
-            });
-
-        $meetingNotifications = $this->dueActivityNotifications();
-
-        $notifications = collect($followupNotifications->all())
-            ->merge($meetingNotifications)
-            ->sortBy('schedule_from')
-            ->values();
-
-        return response()->json([
-            'count'                 => $notifications->count(),
-            'unread_messages_count' => $this->unreadMessagesCount(),
-            'notifications'         => $notifications,
-        ]);
-    }
-
-    /**
-     * Mark a due notification as done.
-     */
-    public function markNotificationAsDone(string $id): JsonResponse
-    {
-        DB::transaction(function () use ($id) {
-            if (preg_match('/^(?:activity|meeting)-(before|start)-(\d+)$/', $id, $matches)) {
-                $this->markActivityNotificationRead((int) $matches[2], $matches[1]);
-
-                return;
-            }
-
-            $userId = auth()->guard('user')->id();
-
-            $lead = $this->leadRepository
-                ->getModel()
-                ->newQuery()
-                ->where('leads.id', (int) str_replace('followup-', '', $id))
-                ->where('leads.user_id', $userId)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $this->completeFollowupNotification($lead);
-        });
-
-        return response()->json([
-            'message' => trans('admin::app.activities.notifications.marked-done'),
-        ]);
-    }
-
-    /**
-     * Mark all due follow-up notifications as done.
-     */
-    public function markAllNotificationsAsDone(): JsonResponse
-    {
-        DB::transaction(function () {
-            $this->dueFollowupNotificationQuery()
-                ->lockForUpdate()
-                ->get()
-                ->each(fn ($lead) => $this->completeFollowupNotification($lead));
-
-            $this->dueActivityNotifications()
-                ->each(function ($notification) {
-                    if (! preg_match('/^(?:activity|meeting)-(before|start)-(\d+)$/', $notification['id'], $matches)) {
-                        return;
-                    }
-
-                    $this->markActivityNotificationRead((int) $matches[2], $matches[1]);
-                });
-        });
-
-        return response()->json([
-            'message' => trans('admin::app.activities.notifications.marked-all-done'),
         ]);
     }
 
@@ -214,8 +109,8 @@ class ActivityController extends Controller
         $this->validate(request(), [
             'type'          => 'required',
             'comment'       => ['required_if:type,note', 'required_if:stage_meeting,1'],
-            'schedule_from' => 'required_unless:type,note,file',
-            'schedule_to'   => 'required_unless:type,note,file|nullable|after:schedule_from',
+            'schedule_from' => 'required_unless:type,note,file|nullable|date',
+            'schedule_to'   => 'required_unless:type,note,file|nullable|date|after:schedule_from',
             'location'      => 'required_if:stage_meeting,1',
             'file'          => 'required_if:type,file',
         ], [
@@ -316,212 +211,6 @@ class ActivityController extends Controller
         session()->flash('success', trans('admin::app.activities.create-success'));
 
         return redirect()->back();
-    }
-
-    /**
-     * Base query for pending follow-up notifications shown in the header.
-     * Includes follow-ups due within the next 15 minutes (and already due/overdue).
-     * Always scoped to the authenticated user — not CRM view_permission.
-     */
-    protected function dueFollowupNotificationQuery()
-    {
-        $userId = auth()->guard('user')->id();
-
-        return $this->leadRepository
-            ->getModel()
-            ->newQuery()
-            ->select('leads.*')
-            ->whereNotNull('leads.next_followup_date')
-            ->where('leads.next_followup_date', '<=', Carbon::now()->addMinutes(15))
-            ->where('leads.user_id', $userId);
-    }
-
-    /**
-     * Activity reminders due in the current 15-minute notification window.
-     * Covers scheduled CRM activities (call, meeting) for SDRs and other users.
-     */
-    protected function dueActivityNotifications()
-    {
-        $now = Carbon::now();
-        $windowStart = $now->copy()->subMinutes(15);
-        $windowEnd = $now->copy()->addMinutes(15);
-        $currentUserId = auth()->guard('user')->id();
-
-        $query = DB::table('activities')
-            ->select(
-                'activities.id',
-                'activities.type',
-                'activities.title',
-                'activities.comment',
-                'activities.location',
-                'activities.user_id',
-                'activities.schedule_from',
-                'activities.schedule_to',
-                'leads.title as lead_title',
-                'persons.name as person_name',
-            )
-            ->leftJoin('lead_activities', 'lead_activities.activity_id', '=', 'activities.id')
-            ->leftJoin('leads', 'leads.id', '=', 'lead_activities.lead_id')
-            ->leftJoin('persons', 'persons.id', '=', 'leads.person_id')
-            ->whereIn('activities.type', ['call', 'meeting'])
-            ->where('activities.is_done', 0)
-            ->whereNotNull('activities.schedule_from')
-            ->whereBetween('activities.schedule_from', [$windowStart, $windowEnd])
-            ->groupBy(
-                'activities.id',
-                'activities.type',
-                'activities.title',
-                'activities.comment',
-                'activities.location',
-                'activities.user_id',
-                'activities.schedule_from',
-                'activities.schedule_to',
-                'leads.title',
-                'persons.name',
-            );
-
-        $this->applyActivityNotificationAccessScope($query);
-
-        $activities = $query
-            ->orderBy('activities.schedule_from')
-            ->get();
-
-        if ($activities->isEmpty()) {
-            return collect();
-        }
-
-        $readReminders = DB::table('activity_notification_reads')
-            ->where('user_id', $currentUserId)
-            ->whereIn('activity_id', $activities->pluck('id')->all())
-            ->get(['activity_id', 'reminder_type'])
-            ->groupBy('activity_id')
-            ->map(fn ($rows) => $rows->pluck('reminder_type')->all());
-
-        return $activities
-            ->map(function ($activity) use ($now, $readReminders) {
-                $startsAt = Carbon::parse($activity->schedule_from);
-                $reminderType = $startsAt->greaterThan($now) ? 'before' : 'start';
-
-                if (in_array($reminderType, $readReminders[$activity->id] ?? [], true)) {
-                    return null;
-                }
-
-                $typeLabel = ucfirst($activity->type ?: 'activity');
-
-                return [
-                    'id'            => "activity-{$reminderType}-{$activity->id}",
-                    'title'         => $reminderType === 'before'
-                        ? "{$typeLabel} starts in 15 min: ".$activity->title
-                        : "{$typeLabel} now: ".$activity->title,
-                    'type'          => $activity->type ?: 'activity',
-                    'comment'       => $activity->comment,
-                    'schedule_from' => $startsAt->toIso8601String(),
-                    'schedule_to'   => $activity->schedule_to ? Carbon::parse($activity->schedule_to)->toIso8601String() : null,
-                    'lead_title'    => $activity->lead_title,
-                    'person_name'   => $activity->person_name,
-                    'edit_url'      => $this->canModifyActivity($activity) ? route('admin.activities.edit', $activity->id) : null,
-                ];
-            })
-            ->filter()
-            ->values();
-    }
-
-    protected function markActivityNotificationRead(int $activityId, string $reminderType): void
-    {
-        $query = DB::table('activities')
-            ->where('activities.id', $activityId)
-            ->whereIn('activities.type', ['call', 'meeting']);
-
-        $this->applyActivityNotificationAccessScope($query);
-
-        if (! $query->exists()) {
-            abort(404);
-        }
-
-        DB::table('activity_notification_reads')->updateOrInsert(
-            [
-                'activity_id'    => $activityId,
-                'user_id'        => auth()->guard('user')->id(),
-                'reminder_type'  => $reminderType,
-            ],
-            [
-                'read_at'    => Carbon::now(),
-                'updated_at' => Carbon::now(),
-                'created_at' => Carbon::now(),
-            ]
-        );
-    }
-
-    /**
-     * Limit bell reminders to the authenticated user only
-     * (activity owner or participant — not CRM global/group view permission).
-     */
-    protected function applyActivityNotificationAccessScope($query): void
-    {
-        $userId = auth()->guard('user')->id();
-
-        $query->where(function ($query) use ($userId) {
-            $query->where('activities.user_id', $userId)
-                ->orWhereExists(function ($participantQuery) use ($userId) {
-                    $participantQuery
-                        ->select(DB::raw(1))
-                        ->from('activity_participants')
-                        ->whereColumn('activity_participants.activity_id', 'activities.id')
-                        ->where('activity_participants.user_id', $userId);
-                });
-        });
-    }
-
-    /**
-     * Complete a follow-up notification and schedule the next one if configured.
-     */
-    protected function completeFollowupNotification($lead): void
-    {
-        if (
-            ! $lead->next_followup_date
-            || Carbon::parse($lead->next_followup_date)->isFuture()
-        ) {
-            return;
-        }
-
-        Event::dispatch('lead.update.before', $lead->id);
-
-        $completedAt = Carbon::now();
-
-        $lead->newQuery()
-            ->whereKey($lead->getKey())
-            ->update([
-                'followup_count'     => ($lead->followup_count ?? 0) + 1,
-                'last_followup_date' => $completedAt,
-            ]);
-
-        $lead->refresh();
-
-        $this->followupScheduleService->applyNextFollowup($lead);
-
-        $lead->refresh();
-
-        Event::dispatch('lead.update.after', $lead);
-    }
-
-    /**
-     * Count unread inbox messages for the bell unread indicator.
-     * Scoped to emails on the authenticated user's leads — not global CRM view permission.
-     */
-    protected function unreadMessagesCount(): int
-    {
-        $userId = auth()->guard('user')->id();
-
-        return $this->emailRepository
-            ->getModel()
-            ->newQuery()
-            ->where('is_read', 0)
-            ->whereNull('parent_id')
-            ->where('folders', 'like', '%"inbox"%')
-            ->whereHas('lead', function ($leadQuery) use ($userId) {
-                $leadQuery->where('user_id', $userId);
-            })
-            ->count();
     }
 
     /**
@@ -678,6 +367,16 @@ class ActivityController extends Controller
     {
         $status = request('activity_status');
 
+        // Date fields can be omitted by status-only updates; when supplied,
+        // reject malformed times before assigning them to the activity.
+        request()->validate([
+            'schedule_from' => ['sometimes', 'nullable', 'date'],
+            'schedule_to'   => array_filter([
+                'sometimes', 'nullable', 'date',
+                request()->filled('schedule_from') ? 'after:schedule_from' : null,
+            ]),
+        ]);
+
         if ($status === 'done') {
             request()->validate([
                 'comment'          => ['required_without:end_lead_comment', 'string', 'max:1000'],
@@ -689,8 +388,8 @@ class ActivityController extends Controller
 
         if ($status === 'meeting_scheduled') {
             request()->validate([
-                'schedule_from' => ['required'],
-                'schedule_to'   => ['required', 'after:schedule_from'],
+                'schedule_from' => ['required', 'date'],
+                'schedule_to'   => ['required', 'date', 'after:schedule_from'],
                 'lead_id'       => ['required'],
                 'comment'       => ['required', 'string', 'max:1000'],
                 'location'      => ['required', 'string', 'max:255'],
@@ -862,7 +561,7 @@ class ActivityController extends Controller
         $scheduleFrom = Carbon::parse(request('schedule_from'));
         $scheduleTo = Carbon::parse(request('schedule_to'));
 
-        if ($scheduleFrom->diffInMinutes($scheduleTo) <= 1440) {
+        if ((int) $scheduleFrom->diffInMinutes($scheduleTo, true) <= 1440) {
             return;
         }
 

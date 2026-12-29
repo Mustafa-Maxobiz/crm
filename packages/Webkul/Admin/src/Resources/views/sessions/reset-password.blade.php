@@ -16,7 +16,7 @@
             @else
                 <img
                     class="w-max"
-                    src="{{ vite()->asset('images/logo.svg') }}"
+                    src="{{ vite()->asset(request()->cookie('dark_mode') === '1' ? 'images/dark-logo.svg' : 'images/logo.svg') }}"
                     alt="{{ config('app.name') }}"
                 />
             @endif

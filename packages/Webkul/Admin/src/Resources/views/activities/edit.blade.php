@@ -1,3 +1,6 @@
+@php
+    $activityProspectZone = app(\Webkul\Lead\Services\UsStateTimezoneService::class)->timezoneFromPerson($activity->leads()->with('person')->first()?->person);
+@endphp
 <x-admin::layouts>
     <!-- Page Title -->
     <x-slot:title>
@@ -52,45 +55,32 @@
 
                     <!-- Schedule Date -->
                     <x-admin::form.control-group>
-                        <div class="flex gap-2 max-sm:flex-wrap">
-                            <div class="w-full">
-                                <x-admin::form.control-group.label class="required">
-                                    @lang('admin::app.activities.edit.schedule_from')
-                                </x-admin::form.control-group.label>
+                        <v-schedule-zone prospect-zone="{{ $activityProspectZone }}">
+                            <div class="flex gap-2 max-sm:flex-wrap">
+                                <div class="w-full">
+                                    <x-admin::form.control-group.label class="required">
+                                        @lang('admin::app.activities.edit.schedule_from')
+                                    </x-admin::form.control-group.label>
 
-                                <x-admin::flat-picker.datetime class="!w-full" ::allow-input="true">
-                                    <input
-                                        name="schedule_from"
-                                        value="{{ old('schedule_from') ?? $activity->schedule_from }}"
-                                        class="flex w-full rounded-md border px-3 py-2 text-sm text-gray-600 transition-all hover:border-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-400"
-                                        placeholder="@lang('admin::app.activities.edit.schedule_from')"
-                                    />
-                                </x-admin::flat-picker.datetime>
+                                    <v-zoned-datetime name="schedule_from" id="activity-schedule-from" :model-value="@js(old('schedule_from') ?? ($activity->schedule_from ? \Carbon\Carbon::parse($activity->schedule_from)->format('Y-m-d H:i:s') : ''))" label="Schedule From" required></v-zoned-datetime>
+                                </div>
+
+                                <div class="w-full">
+                                    <x-admin::form.control-group.label class="required">
+                                        @lang('admin::app.activities.edit.schedule_to')
+                                    </x-admin::form.control-group.label>
+
+                                    <v-zoned-datetime name="schedule_to" id="activity-schedule-to" :model-value="@js(old('schedule_to') ?? ($activity->schedule_to ? \Carbon\Carbon::parse($activity->schedule_to)->format('Y-m-d H:i:s') : ''))" label="Schedule To" required></v-zoned-datetime>
+
+                                    <p
+                                        id="activity-schedule-range-error"
+                                        class="mt-1 hidden text-xs text-red-600"
+                                    >
+                                        Schedule To must be later than Schedule From.
+                                    </p>
+                                </div>
                             </div>
-
-                            <div class="w-full">
-                                <x-admin::form.control-group.label class="required">
-                                    @lang('admin::app.activities.edit.schedule_to')
-                                </x-admin::form.control-group.label>
-
-                                <x-admin::flat-picker.datetime class="!w-full" ::allow-input="true">
-                                    <input
-                                        name="schedule_to"
-                                        id="activity-schedule-to"
-                                        value="{{ old('schedule_to') ?? $activity->schedule_to }}"
-                                        class="flex w-full rounded-md border px-3 py-2 text-sm text-gray-600 transition-all hover:border-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-400"
-                                        placeholder="@lang('admin::app.activities.edit.schedule_to')"
-                                    />
-                                </x-admin::flat-picker.datetime>
-
-                                <p
-                                    id="activity-schedule-range-error"
-                                    class="mt-1 hidden text-xs text-red-600"
-                                >
-                                    Schedule To must be later than Schedule From.
-                                </p>
-                            </div>
-                        </div>
+                        </v-schedule-zone>
                     </x-admin::form.control-group>
 
                     <!-- Comment -->
@@ -398,42 +388,32 @@
             </div>
 
             <div class="grid gap-4 px-5 py-4">
-                <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-                    <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Schedule From <span class="text-red-600">*</span>
-                        </label>
+                <v-schedule-zone prospect-zone="{{ $activityProspectZone }}">
+                    <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+                        <div>
+                            <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Schedule From <span class="text-red-600">*</span>
+                            </label>
 
-                        <x-admin::flat-picker.datetime class="!w-full" ::allow-input="true">
-                            <input
-                                id="meeting-schedule-from"
-                                class="flex w-full rounded-md border px-3 py-2 text-sm text-gray-600 transition-all hover:border-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-400"
-                                placeholder="Schedule From"
-                            />
-                        </x-admin::flat-picker.datetime>
+                            <v-zoned-datetime id="meeting-schedule-from" label="Schedule From"></v-zoned-datetime>
+                        </div>
+
+                        <div>
+                            <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Schedule To <span class="text-red-600">*</span>
+                            </label>
+
+                            <v-zoned-datetime id="meeting-schedule-to" label="Schedule To"></v-zoned-datetime>
+
+                            <p
+                                id="meeting-schedule-range-error"
+                                class="mt-1 hidden text-xs text-red-600"
+                            >
+                                Schedule To must be later than Schedule From.
+                            </p>
+                        </div>
                     </div>
-
-                    <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Schedule To <span class="text-red-600">*</span>
-                        </label>
-
-                        <x-admin::flat-picker.datetime class="!w-full" ::allow-input="true">
-                            <input
-                                id="meeting-schedule-to"
-                                class="flex w-full rounded-md border px-3 py-2 text-sm text-gray-600 transition-all hover:border-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-400"
-                                placeholder="Schedule To"
-                            />
-                        </x-admin::flat-picker.datetime>
-
-                        <p
-                            id="meeting-schedule-range-error"
-                            class="mt-1 hidden text-xs text-red-600"
-                        >
-                            Schedule To must be later than Schedule From.
-                        </p>
-                    </div>
-                </div>
+                </v-schedule-zone>
 
                 <div>
                     <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -492,7 +472,8 @@
 
     @pushOnce('scripts')
         <script>
-            document.addEventListener('DOMContentLoaded', function () {
+            window.addEventListener('load', function () {
+                requestAnimationFrame(function () {
                 const form = document.getElementById('activity-edit-form');
                 let status = document.getElementById('activity_status');
                 const type = document.getElementById('type');
@@ -532,14 +513,9 @@
                         return true;
                     }
 
-                    const fromTime = new Date(fromValue).getTime();
-                    const toTime = new Date(toValue).getTime();
-
-                    if (Number.isNaN(fromTime) || Number.isNaN(toTime)) {
-                        return true;
-                    }
-
-                    return toTime > fromTime;
+                    return window.crmScheduling.isCanonicalSchedule(fromValue)
+                        && window.crmScheduling.isCanonicalSchedule(toValue)
+                        && toValue > fromValue;
                 };
 
                 const syncScheduleRangeError = function (fromInput, toInput, errorEl) {
@@ -594,6 +570,7 @@
                     }
 
                     input.value = value || '';
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
                 };
 
                 const openMeetingScheduleModal = function () {
@@ -609,7 +586,7 @@
                     meetingModal.classList.remove('hidden');
                     meetingModal.classList.add('flex');
                     document.body.style.overflow = 'hidden';
-                    setTimeout(() => meetingFromInput.focus(), 50);
+                    setTimeout(() => document.getElementById('meeting-schedule-from-wall')?.focus(), 50);
                 };
 
                 const closeMeetingScheduleModal = function (revert = false) {
@@ -764,7 +741,7 @@
 
                     if (! syncScheduleRangeError(scheduleFrom, scheduleTo, activityScheduleRangeError)) {
                         event.preventDefault();
-                        scheduleTo?.focus();
+                        document.getElementById('activity-schedule-to-wall')?.focus();
 
                         return;
                     }
@@ -801,6 +778,7 @@
                 }, true);
 
                 syncStatusFields();
+                });
             });
         </script>
 

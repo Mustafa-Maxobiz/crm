@@ -416,7 +416,7 @@
                         console.log('Sending data:', formData);
 
                         this.$axios.post(
-                            params.id ? `{{ route('admin.settings.sources.update', '') }}/${params.id}` : "{{ route('admin.settings.sources.store') }}", 
+                            params.id ? `{{ route('admin.settings.sources.update', '__RECORD_ID__') }}`.replace('__RECORD_ID__', encodeURIComponent(params.id)) : "{{ route('admin.settings.sources.store') }}",
                             formData
                         ).then(response => {
                             this.isProcessing = false;

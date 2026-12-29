@@ -50,12 +50,6 @@ class Menu
             throw new \Exception('Area must be provided to get menu items.');
         }
 
-        static $items;
-
-        if ($items) {
-            return $items;
-        }
-
         $configMenu = collect(config("menu.$area"))->map(function ($item) {
             return Arr::except([
                 ...$item,
@@ -76,13 +70,13 @@ class Menu
                 break;
         }
 
-        if (! $this->items) {
-            $this->prepareMenuItems();
-        }
+        // Active role permissions and route state may change while this menu
+        // service remains in memory, so rebuild from the current request.
+        $this->items = [];
+        $this->currentKey = '';
+        $this->prepareMenuItems();
 
-        $items = collect($this->items)->sortBy(fn ($item) => $item->getPosition());
-
-        return $items;
+        return collect($this->items)->sortBy(fn ($item) => $item->getPosition());
     }
 
     /**
@@ -107,7 +101,11 @@ class Menu
         $menuWithDotNotation = [];
 
         foreach ($this->configMenu as $item) {
-            if (strpos(request()->url(), route($item['route'])) !== false) {
+            $isCurrentRoute = ($item['exact'] ?? false)
+                ? request()->routeIs($item['route'])
+                : request()->fullUrlIs($item['url'].'*');
+
+            if ($isCurrentRoute) {
                 $this->currentKey = $item['key'];
             }
 
@@ -126,6 +124,8 @@ class Menu
                 icon: $menuItem['icon-class'],
                 info: trans($menuItem['info'] ?? ''),
                 children: $this->processSubMenuItems($menuItem),
+                exact: $menuItem['exact'] ?? false,
+                activeRoutes: $menuItem['active-routes'] ?? [],
             ));
         }
     }
@@ -136,6 +136,7 @@ class Menu
     private function processSubMenuItems($menuItem): Collection
     {
         return collect($menuItem)
+            ->except(['active-routes'])
             ->sortBy('sort')
             ->filter(fn ($value) => is_array($value))
             ->map(function ($subMenuItem) {
@@ -150,6 +151,8 @@ class Menu
                     icon: $subMenuItem['icon-class'],
                     info: trans($subMenuItem['info'] ?? ''),
                     children: $subSubMenuItems,
+                    exact: $subMenuItem['exact'] ?? false,
+                    activeRoutes: $subMenuItem['active-routes'] ?? [],
                 );
             });
     }

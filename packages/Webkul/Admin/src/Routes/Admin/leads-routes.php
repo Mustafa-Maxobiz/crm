@@ -78,6 +78,8 @@ Route::controller(LeadController::class)->prefix('leads')->group(function () {
 
     Route::post('followup/complete/{id}', 'followupComplete')->name('admin.leads.followup.complete');
 
+    Route::put('followup/archive-settings/{id}', 'updateArchiveSettings')->name('admin.leads.followup.archive_settings');
+
     Route::post('duplicate/{id}', 'duplicateToCompanies')->name('admin.leads.duplicate_to_companies');
 
     Route::get('kanban/look-up', [LeadController::class, 'kanbanLookup'])->name('admin.leads.kanban.look_up');
@@ -174,6 +176,8 @@ Route::controller(LeadController::class)->prefix('leads')->group(function () {
 
         Route::post('followup/complete/{id}', 'followupComplete')->name('admin.leads.bde.followup.complete');
 
+        Route::put('followup/archive-settings/{id}', 'updateArchiveSettings')->name('admin.leads.bde.followup.archive_settings');
+
         Route::post('duplicate/{id}', 'duplicateToCompanies')->name('admin.leads.bde.duplicate_to_companies');
 
         Route::get('kanban/look-up', [LeadController::class, 'kanbanLookup'])->name('admin.leads.bde.kanban.look_up');
@@ -242,6 +246,8 @@ Route::controller(LeadController::class)->prefix('leads')->group(function () {
         Route::put('product/{lead_id}', 'addProduct')->name('admin.leads.lead_clouser.product.add');
 
         Route::post('followup/complete/{id}', 'followupComplete')->name('admin.leads.lead_clouser.followup.complete');
+
+        Route::put('followup/archive-settings/{id}', 'updateArchiveSettings')->name('admin.leads.lead_clouser.followup.archive_settings');
 
         Route::post('duplicate/{id}', 'duplicateToCompanies')->name('admin.leads.lead_clouser.duplicate_to_companies');
 
@@ -339,6 +345,8 @@ Route::controller(LeadController::class)->prefix('leads')->group(function () {
         Route::put('product/{lead_id}', 'addProduct')->name('admin.leads.sdr.product.add');
 
         Route::post('followup/complete/{id}', 'followupComplete')->name('admin.leads.sdr.followup.complete');
+
+        Route::put('followup/archive-settings/{id}', 'updateArchiveSettings')->name('admin.leads.sdr.followup.archive_settings');
 
         Route::post('duplicate/{id}', 'duplicateToCompanies')->name('admin.leads.sdr.duplicate_to_companies');
 
@@ -438,6 +446,8 @@ Route::controller(LeadController::class)->prefix('leads')->group(function () {
 
         Route::post('followup/complete/{id}', 'followupComplete')->name('admin.leads.de_data_scraper.followup.complete');
 
+        Route::put('followup/archive-settings/{id}', 'updateArchiveSettings')->name('admin.leads.de_data_scraper.followup.archive_settings');
+
         Route::post('duplicate/{id}', 'duplicateToCompanies')->name('admin.leads.de_data_scraper.duplicate_to_companies');
 
         Route::get('kanban/look-up', [LeadController::class, 'kanbanLookup'])->name('admin.leads.de_data_scraper.kanban.look_up');
@@ -536,6 +546,8 @@ Route::controller(LeadController::class)->prefix('leads')->group(function () {
         Route::put('product/{lead_id}', 'addProduct')->name('admin.leads.lge.product.add');
 
         Route::post('followup/complete/{id}', 'followupComplete')->name('admin.leads.lge.followup.complete');
+
+        Route::put('followup/archive-settings/{id}', 'updateArchiveSettings')->name('admin.leads.lge.followup.archive_settings');
 
         Route::post('duplicate/{id}', 'duplicateToCompanies')->name('admin.leads.lge.duplicate_to_companies');
 

@@ -67,6 +67,69 @@ return [
         'icon-class' => 'icon-dashboard',
     ],
 
+    /** LGE Jobs workspace: exactly three primary screens. */
+    [
+        'key'        => 'job_applications_dashboard',
+        'name'       => 'admin::app.layouts.dashboard',
+        'route'      => 'admin.job_applications.dashboard',
+        'sort'       => 1,
+        'icon-class' => 'icon-dashboard',
+        'exact'      => true,
+    ],
+    [
+        'key'        => 'job_applications',
+        'name'       => 'Leads',
+        'route'         => 'admin.job_applications.index',
+        'exact'         => true,
+        'active-routes' => [
+            'admin.job_applications.index',
+            'admin.job_applications.create',
+            'admin.job_applications.store',
+            'admin.job_applications.show',
+            'admin.job_applications.edit',
+            'admin.job_applications.update',
+        ],
+        'sort'          => 2,
+        'icon-class'    => 'icon-leads',
+    ],
+    [
+        'key'        => 'job_applications_calendar',
+        'name'       => 'Calendar',
+        'route'      => 'admin.job_applications.calendar',
+        'sort'       => 3,
+        'icon-class' => 'icon-calendar',
+    ],
+
+    [
+        'key'        => 'developer_dashboard',
+        'name'       => 'admin::app.layouts.dashboard',
+        'route'      => 'admin.developer.dashboard',
+        'sort'       => 7,
+        'icon-class' => 'icon-dashboard',
+        'exact'      => true,
+    ],
+    [
+        'key'        => 'developer_activities_index',
+        'name'       => 'admin::app.developer.my-activities',
+        'route'      => 'admin.developer.activities.index',
+        'sort'       => 8,
+        'icon-class' => 'icon-activity',
+    ],
+    [
+        'key'        => 'developer_calendar',
+        'name'       => 'admin::app.developer.calendar',
+        'route'      => 'admin.developer.calendar',
+        'sort'       => 9,
+        'icon-class' => 'icon-calendar',
+    ],
+    [
+        'key'        => 'developer_notifications',
+        'name'       => 'admin::app.developer.notifications-inbox',
+        'route'      => 'admin.developer.notifications.index',
+        'sort'       => 10,
+        'icon-class' => 'icon-notification',
+    ],
+
     /**
      * Leads.
      */
@@ -371,18 +434,25 @@ return [
         'sort'       => 5,
         'icon-class' => 'icon-settings-type',
     ], [
+        'key'        => 'settings.lead.archived_leads',
+        'name'       => 'admin::app.layouts.archived-leads',
+        'info'       => 'admin::app.layouts.archived-leads-info',
+        'route'      => 'admin.settings.archived_leads.index',
+        'sort'       => 6,
+        'icon-class' => 'icon-archive',
+    ], [
         'key'        => 'settings.lead.deleted_leads',
         'name'       => 'admin::app.layouts.deleted-leads',
         'info'       => 'admin::app.layouts.deleted-leads-info',
         'route'      => 'admin.settings.deleted_leads.index',
-        'sort'       => 6,
+        'sort'       => 7,
         'icon-class' => 'icon-delete',
     ], [
         'key'        => 'settings.lead.followup_schedule',
         'name'       => 'admin::app.layouts.followup-schedule',
         'info'       => 'admin::app.layouts.followup-schedule-info',
         'route'      => 'admin.settings.followup_schedule.index',
-        'sort'       => 7,
+        'sort'       => 8,
         'icon-class' => 'icon-calendar',
     ], [
         'key'        => 'settings.warehouse',

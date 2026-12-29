@@ -10,6 +10,8 @@ require 'auth-routes.php';
  */
 require 'leads-routes.php';
 
+require 'job-applications-routes.php';
+
 /**
  * Meta Leads routes.
  */

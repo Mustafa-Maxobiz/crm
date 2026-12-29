@@ -104,8 +104,7 @@
                                 @lang('admin::app.settings.users.index.datagrid.email')
                             </button>
 
-                            <span>@lang('admin::app.settings.users.index.datagrid.assigned-sources')</span>
-                            <span>@lang('admin::app.settings.users.index.datagrid.assigned-companies')</span>
+                            <span>@lang('admin::app.settings.users.index.datagrid.role')</span>
 
                             <button type="button" class="text-left" @click="sort(available.columns.find(column => column.index === 'status'))">
                                 @lang('admin::app.settings.users.index.datagrid.status')
@@ -185,16 +184,10 @@
                             <!-- Users Email -->
                             <p class="truncate">@{{ record.email }}</p>
 
-                            <!-- Lead Sources -->
+                            <!-- Role -->
                             <p
                                 class="truncate text-sm"
-                                v-html="record.assigned_sources"
-                            ></p>
-
-                            <!-- Companies -->
-                            <p
-                                class="truncate text-sm"
-                                v-html="record.assigned_organizations"
+                                v-html="record.assigned_roles"
                             ></p>
 
                             <!-- Users Status -->
@@ -378,10 +371,10 @@
 
                             {!! view_render_event('admin.settings.users.index.form.password.before') !!}
 
-                            <div class="flex gap-4">
+                            <div v-if="! user.id" class="flex gap-4">
                                 <!-- Password -->
                                 <x-admin::form.control-group class="flex-1">
-                                    <x-admin::form.control-group.label ::class="user.id ? '' : 'required'">
+                                    <x-admin::form.control-group.label class="required">
                                         @lang('admin::app.settings.users.index.create.password')
                                     </x-admin::form.control-group.label>
 
@@ -390,7 +383,8 @@
                                             type="password"
                                             id="user_password"
                                             name="password"
-                                            ::rules="user.id ? '' : 'required|min:6'"
+                                            autocomplete="new-password"
+                                            rules="required|min:6"
                                             :label="trans('admin::app.settings.users.index.create.password')"
                                             :placeholder="trans('admin::app.settings.users.index.create.password')"
                                             ref="password"
@@ -419,6 +413,7 @@
                                             type="password"
                                             id="user_confirm_password"
                                             name="confirm_password"
+                                            autocomplete="new-password"
                                             ::rules="values.password ? 'confirmed:@password' : ''"
                                             :label="trans('admin::app.settings.users.index.create.password')"
                                             :placeholder="trans('admin::app.settings.users.index.create.confirm-password')"
@@ -886,8 +881,7 @@
                             '64px',
                             '220px',
                             '220px',
-                            'minmax(220px, 1.25fr)',
-                            'minmax(190px, 1fr)',
+                            'minmax(200px, 1fr)',
                             '110px',
                             '170px'
                         );
@@ -898,7 +892,7 @@
 
                         return {
                             gridTemplateColumns: tracks.join(' '),
-                            minWidth: '1360px',
+                            minWidth: '1140px',
                         };
                     },
 
@@ -984,7 +978,7 @@
 
                         this.$axios.post(
                                 userId
-                                ? `{{ route('admin.settings.users.update', '') }}/${userId}`
+                                ? `{{ route('admin.settings.users.update', '__RECORD_ID__') }}`.replace('__RECORD_ID__', encodeURIComponent(userId))
                                 : "{{ route('admin.settings.users.store') }}", userForm
                             )
                             .then(response => {

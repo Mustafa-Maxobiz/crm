@@ -1,0 +1,239 @@
+/* Dark-theme foundations. Existing explicit dark: utilities take precedence.
+   Keep light-mode styles and role-specific layouts unchanged. */
+html.dark {
+    color-scheme: dark;
+    --crm-dark-page: #030712;
+    --crm-dark-surface: #111827;
+    --crm-dark-raised: #1f2937;
+    --crm-dark-muted: #a5b4c5;
+    --crm-dark-text: #e5e7eb;
+    --crm-dark-border: #4b5563;
+    --crm-dark-brand-text: color-mix(in srgb, var(--brand-color, #0e90d9) 45%, #ffffff);
+    --crm-dark-brand-fill: color-mix(in srgb, var(--brand-color, #0e90d9) 45%, #030712);
+}
+
+html.dark body {
+    color: var(--crm-dark-text);
+    background-color: var(--crm-dark-page);
+}
+
+/* Neutral surfaces, text and controls used by legacy/shared templates. */
+html.dark :where(.bg-white) { background-color: var(--crm-dark-surface); }
+html.dark :where(.bg-gray-50, .bg-gray-100, .bg-slate-50, .bg-slate-100) {
+    background-color: var(--crm-dark-raised);
+}
+html.dark :where(.bg-gray-200, .bg-slate-200) { background-color: #374151; }
+html.dark :where(.bg-gray-300, .bg-gray-400, .bg-slate-300, .bg-slate-400) {
+    background-color: #4b5563;
+}
+html.dark :where(.text-gray-500, .text-slate-500) { color: var(--crm-dark-muted); }
+html.dark :where(.text-gray-600, .text-slate-600) { color: #cbd5e1; }
+html.dark :where(.text-black, .text-gray-700, .text-gray-800, .text-gray-900, .text-gray-950,
+                 .text-slate-700, .text-slate-800, .text-slate-900, .text-slate-950) {
+    color: var(--crm-dark-text);
+}
+html.dark :where(.border-gray-100, .border-gray-200, .border-gray-300, .border-gray-400,
+                 .border-slate-100, .border-slate-200, .border-slate-300, .border-slate-400) {
+    border-color: var(--crm-dark-border);
+}
+html.dark :where(.hover\:bg-white, .hover\:bg-gray-50, .hover\:bg-gray-100, .hover\:bg-gray-200):hover,
+html.dark :where(.focus\:bg-white, .focus\:bg-gray-50, .focus\:bg-gray-100, .focus\:bg-gray-200):focus {
+    background-color: #374151;
+}
+html.dark :where(.hover\:text-gray-600, .hover\:text-gray-700, .hover\:text-gray-800, .hover\:text-gray-900):hover {
+    color: #f3f4f6;
+}
+
+html.dark :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="button"], [type="submit"], [class*="bg-"]),
+                 textarea:not([class*="bg-"]), select:not([class*="bg-"])) {
+    background-color: var(--crm-dark-surface);
+}
+html.dark :where(input, textarea, select):not([class*="border-"]) {
+    border-color: var(--crm-dark-border);
+}
+html.dark :where(input, textarea, select):is(.dark\:border-gray-800, .dark\:border-gray-900, .dark\:border-gray-700):not(:focus) {
+    border-color: var(--crm-dark-border);
+}
+html.dark :where(input, textarea)::placeholder {
+    color: var(--crm-dark-muted);
+    opacity: 1;
+}
+html.dark :where(select option, select optgroup) {
+    background-color: var(--crm-dark-surface);
+    color: var(--crm-dark-text);
+}
+html.dark :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
+}
+html.dark :where(.text-brandColor), html.dark .dark\:text-brandColor { color: var(--crm-dark-brand-text); }
+html.dark :where(.bg-brandColor), html.dark .dark\:bg-brandColor { background-color: var(--crm-dark-brand-fill); }
+html.dark :where(.hover\:text-brandColor):hover,
+html.dark :where(.focus\:text-brandColor):focus { color: var(--crm-dark-brand-text); }
+html.dark :where(.hover\:bg-brandColor):hover,
+html.dark :where(.focus\:bg-brandColor):focus { background-color: var(--crm-dark-brand-fill); }
+html.dark .primary-button {
+    background-color: var(--crm-dark-brand-fill);
+    color: #fff;
+}
+html.dark .primary-button:hover,
+html.dark .primary-button:focus {
+    background-color: var(--crm-dark-raised);
+    color: var(--crm-dark-brand-text);
+}
+html.dark .secondary-button:hover,
+html.dark .secondary-button:focus {
+    background-color: var(--crm-dark-brand-fill);
+    color: #fff;
+}
+html.dark :where(.light-shimmer-bg) {
+    background: linear-gradient(to right, #1f2937 8%, #273449 18%, #1f2937 33%);
+    background-size: 1250px 100%;
+}
+html.dark * { scrollbar-color: #64748b #111827; }
+html.dark ::-webkit-scrollbar-track { background: #111827; }
+html.dark ::-webkit-scrollbar-thumb { background: #64748b; }
+html.dark ::selection { background: #1e40af; color: #fff; }
+
+/* Semantic status colors remain distinguishable, with light foregrounds on
+   tinted dark surfaces rather than light backgrounds and unreadable text. */
+html.dark :where(.bg-red-50, .bg-red-100, .bg-red-200, .bg-red-300) { background-color: #411f27; }
+html.dark :where(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-red-950) { color: #fca5a5; }
+html.dark :where(.border-red-100, .border-red-200, .border-red-300, .border-red-400) { border-color: #9f3346; }
+html.dark :where(.bg-rose-50, .bg-rose-100, .bg-rose-200, .bg-rose-300) { background-color: #421f30; }
+html.dark :where(.text-rose-500, .text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900, .text-rose-950) { color: #fda4af; }
+html.dark :where(.border-rose-100, .border-rose-200, .border-rose-300, .border-rose-400) { border-color: #a23b56; }
+html.dark :where(.bg-green-50, .bg-green-100, .bg-green-200, .bg-green-300) { background-color: #15392b; }
+html.dark :where(.text-green-500, .text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-green-950) { color: #86efac; }
+html.dark :where(.border-green-100, .border-green-200, .border-green-300, .border-green-400) { border-color: #26764d; }
+html.dark :where(.bg-emerald-50, .bg-emerald-100, .bg-emerald-200, .bg-emerald-300) { background-color: #15392f; }
+html.dark :where(.text-emerald-500, .text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950) { color: #6ee7b7; }
+html.dark :where(.border-emerald-100, .border-emerald-200, .border-emerald-300, .border-emerald-400) { border-color: #26745e; }
+html.dark :where(.bg-blue-50, .bg-blue-100, .bg-blue-200, .bg-blue-300) { background-color: #1e3456; }
+html.dark :where(.text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) { color: #93c5fd; }
+html.dark :where(.border-blue-100, .border-blue-200, .border-blue-300, .border-blue-400) { border-color: #3b67a7; }
+html.dark :where(.bg-indigo-50, .bg-indigo-100, .bg-indigo-200, .bg-indigo-300) { background-color: #292b55; }
+html.dark :where(.text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-indigo-950) { color: #a5b4fc; }
+html.dark :where(.border-indigo-100, .border-indigo-200, .border-indigo-300, .border-indigo-400) { border-color: #5457a9; }
+html.dark :where(.bg-violet-50, .bg-violet-100, .bg-violet-200, .bg-violet-300) { background-color: #352651; }
+html.dark :where(.text-violet-500, .text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900, .text-violet-950) { color: #c4b5fd; }
+html.dark :where(.border-violet-100, .border-violet-200, .border-violet-300, .border-violet-400) { border-color: #7756b2; }
+html.dark :where(.bg-purple-50, .bg-purple-100, .bg-purple-200, .bg-purple-300) { background-color: #39244e; }
+html.dark :where(.text-purple-500, .text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900, .text-purple-950) { color: #d8b4fe; }
+html.dark :where(.border-purple-100, .border-purple-200, .border-purple-300, .border-purple-400) { border-color: #8455a7; }
+html.dark :where(.bg-cyan-50, .bg-cyan-100, .bg-cyan-200, .bg-cyan-300) { background-color: #153b46; }
+html.dark :where(.text-cyan-500, .text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900, .text-cyan-950) { color: #67e8f9; }
+html.dark :where(.border-cyan-100, .border-cyan-200, .border-cyan-300, .border-cyan-400) { border-color: #26788b; }
+html.dark :where(.bg-teal-50, .bg-teal-100, .bg-teal-200, .bg-teal-300) { background-color: #163c3a; }
+html.dark :where(.text-teal-500, .text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-teal-950) { color: #5eead4; }
+html.dark :where(.border-teal-100, .border-teal-200, .border-teal-300, .border-teal-400) { border-color: #277e76; }
+html.dark :where(.bg-amber-50, .bg-amber-100, .bg-amber-200, .bg-amber-300) { background-color: #44321b; }
+html.dark :where(.text-amber-500, .text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950) { color: #fcd34d; }
+html.dark :where(.border-amber-100, .border-amber-200, .border-amber-300, .border-amber-400) { border-color: #946b27; }
+html.dark :where(.bg-yellow-50, .bg-yellow-100, .bg-yellow-200, .bg-yellow-300) { background-color: #413718; }
+html.dark :where(.text-yellow-500, .text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900, .text-yellow-950) { color: #fde047; }
+html.dark :where(.border-yellow-100, .border-yellow-200, .border-yellow-300, .border-yellow-400) { border-color: #8a702a; }
+html.dark :where(.bg-orange-50, .bg-orange-100, .bg-orange-200, .bg-orange-300) { background-color: #432d20; }
+html.dark :where(.text-orange-500, .text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900, .text-orange-950) { color: #fdba74; }
+html.dark :where(.border-orange-100, .border-orange-200, .border-orange-300, .border-orange-400) { border-color: #a05c2b; }
+html.dark :where(.bg-lime-50, .bg-lime-100, .bg-lime-200, .bg-lime-300) { background-color: #2e3d1d; }
+html.dark :where(.text-lime-500, .text-lime-600, .text-lime-700, .text-lime-800, .text-lime-900, .text-lime-950) { color: #bef264; }
+html.dark :where(.border-lime-100, .border-lime-200, .border-lime-300, .border-lime-400) { border-color: #658b2c; }
+html.dark :where(.bg-pink-50, .bg-pink-100, .bg-pink-200, .bg-pink-300) { background-color: #42253f; }
+html.dark :where(.text-pink-500, .text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900, .text-pink-950) { color: #f9a8d4; }
+html.dark :where(.border-pink-100, .border-pink-200, .border-pink-300, .border-pink-400) { border-color: #954a82; }
+
+html.dark :where(.bg-yellow-400.text-yellow-900) { background-color: #413718; }
+html.dark :where(.bg-pink-400.text-white) { background-color: #9d3570; }
+html.dark :where(.bg-red-500.text-white:not([class~="dark:text-gray-900"])) { background-color: #b91c1c; }
+html.dark :where(.bg-green-500.text-white:not([class~="dark:text-gray-900"])) { background-color: #166534; }
+html.dark :where(.bg-blue-500.text-white) { background-color: #1d4ed8; }
+
+/* Local date picker theme: no CDN request or delayed stylesheet on toggle. */
+html.dark .flatpickr-calendar {
+    background: var(--crm-dark-surface);
+    color: var(--crm-dark-text);
+    box-shadow: 0 0 0 1px var(--crm-dark-border), 0 8px 24px #0008;
+}
+html.dark .flatpickr-calendar.arrowTop:before { border-bottom-color: var(--crm-dark-border); }
+html.dark .flatpickr-calendar.arrowTop:after { border-bottom-color: var(--crm-dark-surface); }
+html.dark .flatpickr-calendar.arrowBottom:before { border-top-color: var(--crm-dark-border); }
+html.dark .flatpickr-calendar.arrowBottom:after { border-top-color: var(--crm-dark-surface); }
+html.dark .flatpickr-months .flatpickr-month,
+html.dark .flatpickr-current-month .flatpickr-monthDropdown-months,
+html.dark .flatpickr-current-month .flatpickr-monthDropdown-months .flatpickr-monthDropdown-month,
+html.dark .flatpickr-weekdays,
+html.dark .flatpickr-time {
+    background: var(--crm-dark-surface);
+    color: var(--crm-dark-text);
+    fill: var(--crm-dark-text);
+}
+html.dark .flatpickr-months .flatpickr-prev-month,
+html.dark .flatpickr-months .flatpickr-next-month,
+html.dark .flatpickr-months .flatpickr-prev-month svg,
+html.dark .flatpickr-months .flatpickr-next-month svg { color: #e5e7eb; fill: #e5e7eb; }
+html.dark span.flatpickr-weekday,
+html.dark .flatpickr-weekwrapper span.flatpickr-day { color: var(--crm-dark-muted); }
+html.dark .flatpickr-day,
+html.dark .flatpickr-time input,
+html.dark .flatpickr-time .flatpickr-am-pm,
+html.dark .flatpickr-time .flatpickr-time-separator {
+    color: var(--crm-dark-text);
+}
+html.dark .flatpickr-day.prevMonthDay,
+html.dark .flatpickr-day.nextMonthDay,
+html.dark .flatpickr-day.flatpickr-disabled,
+html.dark .flatpickr-day.notAllowed { color: #8491a5; }
+html.dark .flatpickr-day.today { border-color: #93c5fd; }
+html.dark .flatpickr-day:hover,
+html.dark .flatpickr-day:focus,
+html.dark .flatpickr-day.inRange,
+html.dark .flatpickr-time input:hover,
+html.dark .flatpickr-time .flatpickr-am-pm:hover {
+    background: #374151;
+    border-color: #4b5563;
+    color: #fff;
+}
+html.dark .flatpickr-day.selected,
+html.dark .flatpickr-day.startRange,
+html.dark .flatpickr-day.endRange {
+    color: #fff;
+    background: #1d4ed8;
+    border-color: #60a5fa;
+}
+html.dark .flatpickr-day.inRange { box-shadow: -5px 0 0 #374151, 5px 0 0 #374151; }
+html.dark .flatpickr-calendar.hasTime .flatpickr-time { border-top-color: var(--crm-dark-border); }
+html.dark .numInputWrapper span.arrowUp:after { border-bottom-color: #cbd5e1; }
+html.dark .numInputWrapper span.arrowDown:after { border-top-color: #cbd5e1; }
+
+/* Generic calendar (Vue Cal), including live theme switches. */
+html.dark .vuecal {
+    background: var(--crm-dark-surface);
+    color: var(--crm-dark-text);
+    border-color: var(--crm-dark-border);
+}
+html.dark .vuecal__menu,
+html.dark .vuecal__title-bar,
+html.dark .vuecal__weekdays-headings,
+html.dark .vuecal__header { background: var(--crm-dark-raised); color: var(--crm-dark-text); }
+html.dark .vuecal__view-btn,
+html.dark .vuecal__arrow,
+html.dark .vuecal__weekday,
+html.dark .vuecal__time-cell-label,
+html.dark .vuecal__cell-date { color: var(--crm-dark-text); }
+html.dark .vuecal__cell,
+html.dark .vuecal__cell:before,
+html.dark .vuecal__time-cell,
+html.dark .vuecal__weekdays-headings { border-color: #374151; }
+html.dark .vuecal__cell--out-of-scope { color: #8491a5; background: #182131; }
+html.dark .vuecal__cell--today,
+html.dark .vuecal__cell--selected { background: #243750; }
+html.dark .vuecal__cell-more-events { background: #374151; color: #e5e7eb; }
+html.dark .vuecal.vuecal--dark .vuecal__event { background-color: #1e40af !important; color: #fff !important; }
+html.dark .vuecal.vuecal--dark .vuecal__event.done { background-color: #166534 !important; color: #fff !important; }
+
+/* Dashboard rows with semantic state-specific CSS. */
+html.dark .sdr-row-type-badge.call { background: #163c3a; color: #5eead4; }
+html.dark .sdr-summary-badge:hover,
+html.dark .sdr-summary-badge.active { box-shadow: 0 0 0 2px #64748b; }
+html.dark .sdr-row-lead-title:hover { color: #93c5fd; }

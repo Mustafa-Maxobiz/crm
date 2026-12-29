@@ -39,6 +39,7 @@ describe('SourceAccessService view vs edit separation', function () {
         ]);
 
         $lead->forceFill(['forwarded_from_current_user' => true]);
+        $this->actingAs($sdr, 'user');
 
         expect($this->service->canViewLead($lead, $sdr))->toBeTrue()
             ->and($this->service->canEditLead($lead, $sdr))->toBeFalse();
@@ -189,9 +190,9 @@ describe('SourceAccessService previous owner visibility scopes', function () {
 
         $sql = preg_replace('/\s+/', ' ', $query->toSql());
 
-        expect($sql)->toContain('where (`leads`.`user_id` = ? or `leads`.`lead_owner_id` = ? or exists')
+        expect($sql)->toContain('where (`leads`.`user_id` in (?) or `leads`.`lead_owner_id` in (?) or exists')
             ->and($sql)->toContain('from `lead_forwards`')
             ->and($sql)->toContain('`lead_forwards`.`lead_id` = `leads`.`id`')
-            ->and($sql)->toContain('`lead_forwards`.`from_user_id` = ?');
+            ->and($sql)->toContain('`lead_forwards`.`from_user_id` in (?)');
     });
 });

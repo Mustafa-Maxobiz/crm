@@ -96,13 +96,15 @@
                                         @lang('admin::app.leads.create.next-followup-date')
                                     </x-admin::form.control-group.label>
 
-                                    <x-admin::form.control-group.control
-                                        type="datetime"
-                                        name="next_followup_date"
-                                        ::value="editLead.next_followup_date"
-                                        :label="trans('admin::app.leads.create.next-followup-date')"
-                                        :placeholder="trans('admin::app.leads.create.next-followup-date')"
-                                    />
+                                    <v-schedule-zone>
+                                        <x-admin::form.control-group.control
+                                            type="zoned-datetime"
+                                            name="next_followup_date"
+                                            ::value="editLead.next_followup_date"
+                                            :label="trans('admin::app.leads.create.next-followup-date')"
+                                            :placeholder="trans('admin::app.leads.create.next-followup-date')"
+                                        />
+                                    </v-schedule-zone>
 
                                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                                         @lang('admin::app.leads.create.next-followup-date-help')

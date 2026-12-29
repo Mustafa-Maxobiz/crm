@@ -94,6 +94,38 @@ class Bouncer
     {
         $roles = acl()->getRoles();
 
+        // The shared landing route must be reachable for these role scoped
+        // workspaces so DashboardController can redirect to their authorized
+        // module. This does not grant permission to render the admin dashboard.
+        if (Route::currentRouteName() === 'admin.dashboard.index' && $this->usesScopedDashboardLanding()) {
+            return;
+        }
+
+        // LGE Jobs reuses the LGE dashboard Vue components and their JSON endpoints.
+        // The controller validates the active LGE Jobs role and applies the Jobs visibility scope.
+        if (
+            in_array(Route::currentRouteName(), [
+                'admin.dashboard.call_summary',
+                'admin.dashboard.lead_sections',
+                'admin.dashboard.calendar_events',
+            ], true)
+            && bouncer()->hasPermission('job_applications_dashboard')
+        ) {
+            return;
+        }
+
+        // Developers use the shared role dashboard calendar API, but their
+        // access is scoped to assigned Developer Job Activities rather than
+        // the generic Sales dashboard-calendar permission.
+        if (
+            Route::currentRouteName() === 'admin.dashboard.calendar_events'
+            && (app(\Webkul\Lead\Services\DeveloperJobActivityService::class)->isDeveloper()
+                || bouncer()->hasPermission('job_applications_today_calendar')
+                || bouncer()->hasPermission('job_applications_calendar'))
+        ) {
+            return;
+        }
+
         if (
             Route::currentRouteName() === 'admin.activities.store'
             && $this->isLeadMeetingStageWorkflowRequest()
@@ -104,6 +136,14 @@ class Bouncer
         if (isset($roles[Route::currentRouteName()])) {
             bouncer()->allow($roles[Route::currentRouteName()]);
         }
+    }
+
+    protected function usesScopedDashboardLanding(): bool
+    {
+        $role = app(ActiveRoleService::class)->getActiveRole(auth()->guard('user')->user());
+        $name = mb_strtolower(trim(str_replace(['–', '—'], '-', (string) ($role?->name ?? ''))));
+
+        return $name === 'developer' || preg_match('/^lge\s*-\s*jobs$/u', $name) === 1;
     }
 
     /**

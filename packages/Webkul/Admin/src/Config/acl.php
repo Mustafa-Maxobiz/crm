@@ -37,6 +37,64 @@ return [
         'route' => 'admin.dashboard.calendar_events',
         'sort'  => 6,
     ], [
+        'key'   => 'job_applications_dashboard',
+        'name'  => 'admin::app.acl.dashboard',
+        'route' => 'admin.job_applications.dashboard',
+        'sort'  => 1,
+    ], [
+        'key'   => 'job_applications_calendar',
+        'name'  => 'admin::app.acl.role-dashboard-calendar',
+        'route' => 'admin.job_applications.calendar',
+        'sort'  => 3,
+    ], [
+        'key'   => 'job_applications',
+        'name'  => 'admin::app.acl.job_applications',
+        'route' => 'admin.job_applications.index',
+        'sort'  => 7,
+    ], [
+        'key'   => 'job_applications.view',
+        'name'  => 'admin::app.acl.view',
+        'route' => 'admin.job_applications.show',
+        'sort'  => 1,
+    ], [
+        'key'   => 'job_applications.create',
+        'name'  => 'admin::app.acl.create',
+        'route' => ['admin.job_applications.create', 'admin.job_applications.store'],
+        'sort'  => 2,
+    ], [
+        'key'   => 'job_applications.edit',
+        'name'  => 'admin::app.acl.edit',
+        'route' => [
+            'admin.job_applications.developer_activities.store', 'admin.job_applications.developer_activities.update',
+            'admin.job_applications.developer_activities.cancel',
+        ],
+        'sort'  => 3,
+    ], [
+        'key'   => 'developer_dashboard',
+        'name'  => 'admin::app.acl.developer-dashboard',
+        'route' => ['admin.developer.dashboard', 'admin.developer.work'],
+        'sort'  => 8,
+    ], [
+        'key'   => 'developer_activities_index',
+        'name'  => 'admin::app.developer.my-activities',
+        'route' => 'admin.developer.activities.index',
+        'sort'  => 9,
+    ], [
+        'key'   => 'developer_calendar',
+        'name'  => 'admin::app.developer.calendar',
+        'route' => 'admin.developer.calendar',
+        'sort'  => 10,
+    ], [
+        'key'   => 'developer_notifications',
+        'name'  => 'admin::app.developer.notifications-inbox',
+        'route' => ['admin.developer.notifications.index', 'admin.developer.notifications.read', 'admin.developer.notifications.read_all'],
+        'sort'  => 11,
+    ], [
+        'key'   => 'developer_activities',
+        'name'  => 'admin::app.acl.developer-activities',
+        'route' => ['admin.developer.activities.show', 'admin.developer.activities.start', 'admin.developer.activities.complete', 'admin.developer.applications.show'],
+        'sort'  => 12,
+    ], [
         'key'   => 'leads',
         'name'  => 'admin::app.acl.leads',
         'route' => 'admin.leads.index',
@@ -65,6 +123,7 @@ return [
             'admin.leads.services_offered.store',
             'admin.leads.attributes.update',
             'admin.leads.stage.update',
+            'admin.leads.followup.archive_settings',
         ],
         'sort'  => 3,
     ], [
@@ -127,6 +186,7 @@ return [
             'admin.leads.bde.services_offered.store',
             'admin.leads.bde.attributes.update',
             'admin.leads.bde.stage.update',
+            'admin.leads.bde.followup.archive_settings',
         ],
         'sort'  => 3,
     ], [
@@ -180,6 +240,7 @@ return [
             'admin.leads.lead_clouser.services_offered.store',
             'admin.leads.lead_clouser.attributes.update',
             'admin.leads.lead_clouser.stage.update',
+            'admin.leads.lead_clouser.followup.archive_settings',
         ],
         'sort'  => 2,
     ], [
@@ -211,6 +272,7 @@ return [
             'admin.leads.sdr.services_offered.store',
             'admin.leads.sdr.attributes.update',
             'admin.leads.sdr.stage.update',
+            'admin.leads.sdr.followup.archive_settings',
         ],
         'sort'  => 3,
     ], [
@@ -271,6 +333,7 @@ return [
             'admin.leads.de_data_scraper.services_offered.store',
             'admin.leads.de_data_scraper.attributes.update',
             'admin.leads.de_data_scraper.stage.update',
+            'admin.leads.de_data_scraper.followup.archive_settings',
         ],
         'sort'  => 3,
     ], [
@@ -329,6 +392,7 @@ return [
             'admin.leads.lge.services_offered.store',
             'admin.leads.lge.attributes.update',
             'admin.leads.lge.stage.update',
+            'admin.leads.lge.followup.archive_settings',
         ],
         'sort'  => 3,
     ], [
@@ -713,6 +777,8 @@ return [
             'admin.settings.industries.index',
             'admin.settings.services_offered.index',
             'admin.settings.deleted_leads.index',
+            'admin.settings.archived_leads.index',
+            'admin.settings.archived_leads.restore',
             'admin.settings.followup_schedule.index',
             'admin.settings.followup_schedule.update',
             'admin.settings.followup_schedule.rules.store',
@@ -821,10 +887,20 @@ return [
         'route' => 'admin.settings.services_offered.delete',
         'sort'  => 3,
     ], [
+        'key'   => 'settings.lead.archived_leads',
+        'name'  => 'admin::app.acl.archived-leads',
+        'route' => 'admin.settings.archived_leads.index',
+        'sort'  => 4,
+    ], [
+        'key'   => 'settings.lead.archived_leads.restore',
+        'name'  => 'admin::app.acl.restore',
+        'route' => 'admin.settings.archived_leads.restore',
+        'sort'  => 1,
+    ], [
         'key'   => 'settings.lead.deleted_leads',
         'name'  => 'admin::app.acl.deleted-leads',
         'route' => 'admin.settings.deleted_leads.index',
-        'sort'  => 4,
+        'sort'  => 5,
     ], [
         'key'   => 'settings.lead.deleted_leads.restore',
         'name'  => 'admin::app.acl.restore',
@@ -839,7 +915,7 @@ return [
         'key'   => 'settings.lead.followup_schedule',
         'name'  => 'admin::app.acl.followup-schedule',
         'route' => ['admin.settings.followup_schedule.index', 'admin.settings.followup_schedule.update'],
-        'sort'  => 5,
+        'sort'  => 6,
     ], [
         'key'   => 'settings.automation',
         'name'  => 'admin::app.acl.automation',

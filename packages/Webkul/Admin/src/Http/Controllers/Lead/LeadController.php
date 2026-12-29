@@ -910,9 +910,14 @@ class LeadController extends Controller
 
         $stages = $this->sourceAccessService->getVisibleStagesForLeadListing($stages, (int) $pipeline->id);
 
-        // Get sort parameters (default: newest first)
-        $sortBy = request()->query('sort_by', 'created_at');
+        // Recent activity is the default; explicit user sorts remain available.
+        $sortBy = request()->query('sort_by', \Webkul\Lead\Services\RecordRecency::SORT_KEY);
         $sortOrder = request()->query('sort_order', 'desc');
+        if (! in_array($sortBy, [\Webkul\Lead\Services\RecordRecency::SORT_KEY, 'created_at', 'lead_value', 'title'], true)
+            || ! in_array($sortOrder, ['asc', 'desc'], true)) {
+            $sortBy = \Webkul\Lead\Services\RecordRecency::SORT_KEY;
+            $sortOrder = 'desc';
+        }
 
         $data = [];
 
@@ -941,10 +946,15 @@ class LeadController extends Controller
 
             $this->applyKanbanSearch($query, request()->query('lead_search'));
 
-            $this->applyWarmLeadPriority($query);
-
-            // Apply sorting
-            $query->orderBy($sortBy, $sortOrder);
+            if ($sortBy === \Webkul\Lead\Services\RecordRecency::SORT_KEY) {
+                $query->orderByRaw(\Webkul\Lead\Services\RecordRecency::sales().' '.strtoupper($sortOrder));
+                // Retain the previous warm/cold priority only when timestamps tie.
+                $this->applyWarmLeadPriority($query);
+            } else {
+                $this->applyWarmLeadPriority($query);
+                $query->orderBy('leads.'.$sortBy, $sortOrder);
+            }
+            $query->orderByDesc('leads.id');
 
             $stage->lead_value = (clone $query)->sum('lead_value');
 
@@ -4951,6 +4961,64 @@ class LeadController extends Controller
         return $payload;
     }
 
+    /** Update or reset lead-specific archive limit overrides. */
+    public function updateArchiveSettings(int $id): RedirectResponse
+    {
+        $lead = $this->leadRepository->findOrFail($id);
+        $user = auth()->guard('user')->user();
+
+        if (! $user || ! bouncer()->hasPermission(lead_permission('edit')) || ! $this->sourceAccessService->canEditLead($lead, $user)) {
+            abort($user ? 403 : 401);
+        }
+
+        $data = request()->validate([
+            'enable_custom_archive_settings' => ['required', 'boolean'],
+            'reset_to_defaults' => ['nullable', 'boolean'],
+        ]);
+
+        $reset = request()->boolean('reset_to_defaults') || ! request()->boolean('enable_custom_archive_settings');
+        $limits = $reset ? [] : request()->validate([
+            'archive_after_attempts_override' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'archive_after_days_override' => ['nullable', 'integer', 'min:1', 'max:3650'],
+        ]);
+        $newValues = $reset ? [
+            'archive_after_attempts_override' => null,
+            'archive_after_days_override' => null,
+        ] : [
+            'archive_after_attempts_override' => $limits['archive_after_attempts_override'] ?? null,
+            'archive_after_days_override' => $limits['archive_after_days_override'] ?? null,
+        ];
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id, $newValues, $user, $reset) {
+            $lockedLead = $this->leadRepository->getModel()->newQuery()->lockForUpdate()->findOrFail($id);
+            $oldValues = [
+                'archive_after_attempts_override' => $lockedLead->archive_after_attempts_override,
+                'archive_after_days_override' => $lockedLead->archive_after_days_override,
+            ];
+
+            if ($oldValues !== $newValues || $reset) {
+                \Illuminate\Support\Facades\DB::table('leads')->where('id', $id)->update(array_merge($newValues, ['updated_at' => now()]));
+                $activity = app(\Webkul\Activity\Repositories\ActivityRepository::class)->create([
+                    'type' => 'system',
+                    'title' => trans($reset
+                        ? 'admin::app.leads.view.followup.archive-settings-reset-activity'
+                        : 'admin::app.leads.view.followup.archive-settings-updated-activity'),
+                    'is_done' => 1,
+                    'user_id' => (int) $user->id,
+                    'additional' => json_encode([
+                        'attribute' => 'Lead Archive Settings',
+                        'operation' => $reset ? 'archive_settings_reset' : 'archive_settings_updated',
+                        'old' => $oldValues,
+                        'new' => $newValues,
+                    ], JSON_THROW_ON_ERROR),
+                ]);
+                $lockedLead->activities()->attach($activity->id);
+            }
+        }, 3);
+
+        return redirect()->back()->with('success', trans('admin::app.leads.view.followup.archive-settings-saved'));
+    }
+
     /**
      * Mark follow-up as complete.
      */
@@ -4977,11 +5045,11 @@ class LeadController extends Controller
                 ->findOrFail($id);
 
             if (! $lead->next_followup_date) {
-                return ['lead' => $lead, 'closed' => false, 'exhausted' => false];
+                return ['lead' => $lead, 'closed' => false, 'exhausted' => false, 'archived' => false];
             }
 
             if (! Carbon::parse($lead->next_followup_date)->equalTo(Carbon::parse($data['current_followup_date']))) {
-                return ['lead' => $lead, 'closed' => false, 'exhausted' => false];
+                return ['lead' => $lead, 'closed' => false, 'exhausted' => false, 'archived' => false];
             }
 
             Event::dispatch('lead.update.before', $id);
@@ -5001,9 +5069,13 @@ class LeadController extends Controller
 
             $lead->refresh();
 
-            $this->followupScheduleService->applyNextFollowup($lead, $manualNext, ! $closeFollowup);
+            $archived = $this->followupScheduleService->archiveIfLimitReached($lead);
 
-            $lead->refresh();
+            if (! $archived) {
+                $this->followupScheduleService->applyNextFollowup($lead, $manualNext, ! $closeFollowup);
+
+                $lead->refresh();
+            }
 
             $exhausted = ! $closeFollowup
                 && ! $manualNext
@@ -5012,10 +5084,12 @@ class LeadController extends Controller
 
             Event::dispatch('lead.update.after', $lead);
 
-            return ['lead' => $lead, 'closed' => $closeFollowup, 'exhausted' => $exhausted];
+            return ['lead' => $lead, 'closed' => $closeFollowup, 'exhausted' => $exhausted, 'archived' => $archived];
         });
 
-        if ($result['closed']) {
+        if ($result['archived']) {
+            session()->flash('success', trans('admin::app.leads.followup-archived-success'));
+        } elseif ($result['closed']) {
             session()->flash('success', trans('admin::app.leads.followup-closed-success'));
         } elseif ($result['exhausted']) {
             session()->flash('warning', trans('admin::app.leads.followup-schedule-ended'));

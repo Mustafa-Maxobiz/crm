@@ -463,13 +463,13 @@
                     selectedType: this.activeType,
 
                     typeClasses: {
-                        email: 'icon-mail bg-green-200 text-green-900 dark:!text-green-900',
-                        note: 'icon-note bg-orange-200 text-orange-800 dark:!text-orange-800',
-                        call: 'icon-call bg-cyan-200 text-cyan-800 dark:!text-cyan-800',
-                        meeting: 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-800',
-                        file: 'icon-file bg-green-200 text-green-900 dark:!text-green-900',
-                        system: 'icon-system-generate bg-yellow-200 text-yellow-900 dark:!text-yellow-900',
-                        default: 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-800',
+                        email: 'icon-mail bg-green-200 text-green-900 dark:!text-green-300',
+                        note: 'icon-note bg-orange-200 text-orange-800 dark:!text-orange-300',
+                        call: 'icon-call bg-cyan-200 text-cyan-800 dark:!text-cyan-300',
+                        meeting: 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-300',
+                        file: 'icon-file bg-green-200 text-green-900 dark:!text-green-300',
+                        system: 'icon-system-generate bg-yellow-200 text-yellow-900 dark:!text-yellow-300',
+                        default: 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-300',
                     },
 
                     typeIllustrations: {

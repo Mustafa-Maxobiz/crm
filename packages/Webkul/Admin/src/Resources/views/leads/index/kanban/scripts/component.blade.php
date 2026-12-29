@@ -13,7 +13,7 @@
                             columns: [],
                         },
                         sort: {
-                            by: 'created_at',
+                            by: 'recent_activity',
                             order: 'desc',
                         }
                     },
@@ -106,6 +106,7 @@
                  */
                 sortLabel() {
                     const sortOptions = {
+                        'recent_activity_desc': '@lang('admin::app.leads.index.kanban.toolbar.sort.recent-activity')',
                         'created_at_desc': '@lang('admin::app.leads.index.kanban.toolbar.sort.newest-first')',
                         'created_at_asc': '@lang('admin::app.leads.index.kanban.toolbar.sort.oldest-first')',
                         'lead_value_desc': '@lang('admin::app.leads.index.kanban.toolbar.sort.value-high-low')',
@@ -114,15 +115,17 @@
                         'title_desc': '@lang('admin::app.leads.index.kanban.toolbar.sort.title-za')',
                     };
 
-                    return sortOptions[`${this.applied.sort.by}_${this.applied.sort.order}`] || '@lang('admin::app.leads.index.kanban.toolbar.sort.newest-first')';
+                    return sortOptions[`${this.applied.sort.by}_${this.applied.sort.order}`] || '@lang('admin::app.leads.index.kanban.toolbar.sort.recent-activity')';
                 }
             },
 
             mounted () {
                 this.boot();
 
-                this.unsubscribeLeadsSync = window.crmLeadsSync?.subscribe(() => {
-                    this.refreshFromLeadSync();
+                this.unsubscribeLeadsSync = window.crmLeadsSync?.subscribe(message => {
+                    if (!message.url || /\/admin\/(?:leads|activities)(?:\/|$|\?)/i.test(message.url)) {
+                        this.refreshFromLeadSync();
+                    }
                 });
 
                 document.addEventListener('visibilitychange', this.handleLeadsVisibilityRefresh);
@@ -131,6 +134,7 @@
             beforeUnmount() {
                 document.removeEventListener('visibilitychange', this.handleLeadsVisibilityRefresh);
                 this.unsubscribeLeadsSync?.();
+                clearTimeout(this._leadsSyncTimer);
             },
 
             methods: {
@@ -138,6 +142,7 @@
                     clearTimeout(this._leadsSyncTimer);
 
                     this._leadsSyncTimer = setTimeout(() => {
+                        if (this.pendingStageLeadId || this.pendingFollowupLead || this.finalized.lead) return;
                         this.get()
                             .then(response => {
                                 for (let [sortOrder, data] of Object.entries(response.data)) {
@@ -169,7 +174,11 @@
                             
                             // Restore sort settings if available
                             if (currentKanban.applied.sort) {
-                                this.applied.sort = currentKanban.applied.sort;
+                                const saved = currentKanban.applied.sort;
+                                // Upgrade the former default without discarding intentional custom sorts.
+                                if (currentKanban.sortVersion === 2 || saved.by !== 'created_at' || saved.order !== 'desc') {
+                                    this.applied.sort = saved;
+                                }
                             }
 
                             this.get()
@@ -344,6 +353,7 @@
                  */
                 handleUpdate(stage, event) {
                     if (event.moved) {
+                        this.refreshKanban();
                         return;
                     }
 
@@ -440,10 +450,12 @@
                     })
                         .then(response => {
                             this.$emitter.emit('add-flash', { type: 'success', message: response.data.message });
+                            this.refreshKanban();
                         })
                         .catch(error => {
-                            this.$emitter.emit('add-flash', { type: 'error', message: error.response.data.message });
-                        });;
+                            this.$emitter.emit('add-flash', { type: 'error', message: error.response?.data?.message || 'Update failed.' });
+                            this.refreshKanban();
+                        });
                 },
 
                 /**
@@ -497,7 +509,7 @@
                         return;
                     }
 
-                    if (mode === 'custom' && ! this.customFollowupDate) {
+                    if (mode === 'custom' && ! window.crmScheduling.isCanonicalSchedule(this.customFollowupDate)) {
                         this.$emitter.emit('add-flash', {
                             type: 'error',
                             message: 'Please select a next follow-up date.',
@@ -516,7 +528,7 @@
                     }
 
                     if (mode === 'custom') {
-                        payload.next_followup_date = this.customFollowupDate.replace('T', ' ') + ':00';
+                        payload.next_followup_date = this.customFollowupDate;
                     }
 
                     this.isFollowupSaving = true;
@@ -662,175 +674,6 @@
                         });
                 },
 
-                parseScheduleValue(value) {
-                    const raw = String(value || '').trim();
-
-                    if (! raw) {
-                        return null;
-                    }
-
-                    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(A\.?M\.?|P\.?M\.?))?$/i);
-
-                    if (! match) {
-                        return null;
-                    }
-
-                    let hour = Number(match[4]);
-                    const meridian = match[7]?.replace(/\./g, '').toUpperCase();
-
-                    if (meridian === 'PM' && hour < 12) {
-                        hour += 12;
-                    } else if (meridian === 'AM' && hour === 12) {
-                        hour = 0;
-                    }
-
-                    return {
-                        year: Number(match[1]),
-                        month: Number(match[2]),
-                        day: Number(match[3]),
-                        hour,
-                        minute: Number(match[5]),
-                        second: Number(match[6] || 0),
-                    };
-                },
-
-                timeZoneOffsetMinutes(date, timeZone) {
-                    const parts = new Intl.DateTimeFormat('en-US', {
-                        timeZone,
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                        hourCycle: 'h23',
-                    }).formatToParts(date).reduce((carry, part) => {
-                        if (part.type !== 'literal') {
-                            carry[part.type] = part.value;
-                        }
-
-                        return carry;
-                    }, {});
-
-                    const asUtc = Date.UTC(
-                        Number(parts.year),
-                        Number(parts.month) - 1,
-                        Number(parts.day),
-                        Number(parts.hour),
-                        Number(parts.minute),
-                        Number(parts.second)
-                    );
-
-                    return Math.round((asUtc - date.getTime()) / 60000);
-                },
-
-                dateFromPartsInTimeZone(parts, timeZone) {
-                    const utcGuess = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-                    const firstOffset = this.timeZoneOffsetMinutes(new Date(utcGuess), timeZone);
-                    const firstInstant = new Date(utcGuess - firstOffset * 60000);
-                    const secondOffset = this.timeZoneOffsetMinutes(firstInstant, timeZone);
-
-                    return new Date(utcGuess - secondOffset * 60000);
-                },
-
-                formatInTimeZone(date, timeZone) {
-                    try {
-                        return new Intl.DateTimeFormat('en-US', {
-                            timeZone,
-                            month: 'short',
-                            day: '2-digit',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: true,
-                            timeZoneName: 'short',
-                        }).format(date);
-                    } catch (error) {
-                        return null;
-                    }
-                },
-
-                formatBackendDateTimeInTimeZone(date, timeZone) {
-                    const parts = new Intl.DateTimeFormat('en-US', {
-                        timeZone,
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                        hourCycle: 'h23',
-                    }).formatToParts(date).reduce((carry, part) => {
-                        if (part.type !== 'literal') {
-                            carry[part.type] = part.value;
-                        }
-
-                        return carry;
-                    }, {});
-
-                    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
-                },
-
-                scheduleValueToPakistan(value) {
-                    const parts = this.parseScheduleValue(value);
-                    const context = {
-                        ...this.defaultSchedulingContext(),
-                        ...(this.schedulingContext || {}),
-                    };
-                    const pakistanTimezone = context.pakistan_timezone || 'Asia/Karachi';
-                    const inputTimezone = context.customer_timezone || pakistanTimezone;
-
-                    if (! parts) {
-                        return value;
-                    }
-
-                    const instant = this.dateFromPartsInTimeZone(parts, inputTimezone);
-
-                    return this.formatBackendDateTimeInTimeZone(instant, pakistanTimezone);
-                },
-
-                convertMeetingScheduleToPakistan(params) {
-                    return {
-                        ...params,
-                        schedule_from: this.scheduleValueToPakistan(params.schedule_from),
-                        schedule_to: this.scheduleValueToPakistan(params.schedule_to),
-                    };
-                },
-
-                timezonePreview(value) {
-                    const parts = this.parseScheduleValue(value);
-                    const context = {
-                        ...this.defaultSchedulingContext(),
-                        ...(this.schedulingContext || {}),
-                    };
-                    const pakistanTimezone = context.pakistan_timezone || 'Asia/Karachi';
-                    const inputTimezone = context.customer_timezone || pakistanTimezone;
-
-                    if (! parts) {
-                        return { hasValue: false };
-                    }
-
-                    let instant = null;
-
-                    try {
-                        instant = this.dateFromPartsInTimeZone(parts, inputTimezone);
-                    } catch (error) {
-                        instant = this.dateFromPartsInTimeZone(parts, pakistanTimezone);
-                    }
-
-                    const location = [context.customer_city, context.customer_state, context.customer_country].filter(Boolean).join(', ');
-                    const customer = this.formatInTimeZone(instant, inputTimezone);
-
-                    return {
-                        hasValue: true,
-                        customer: customer || 'Unavailable',
-                        customerMeta: context.customer_timezone
-                            ? [context.customer_timezone, location].filter(Boolean).join(' · ')
-                            : 'Customer timezone unavailable',
-                        pakistan: this.formatInTimeZone(instant, pakistanTimezone) || 'Unavailable',
-                        pakistanMeta: pakistanTimezone,
-                    };
-                },
 
                 loadEligibleMeetingOwners(leadId) {
                     this.meetingOwnerOptions = [];
@@ -860,7 +703,7 @@
                     this.meetingErrors = {};
 
                     this.isMeetingSaving = true;
-                    const payload = this.convertMeetingScheduleToPakistan(params);
+                    const payload = { ...params };
 
                     this.$axios.post("{{ route('admin.activities.store') }}", {
                         ...payload,
@@ -1104,6 +947,7 @@
                                     return {
                                         ...kanban,
                                         requestCount: ++kanban.requestCount,
+                                        sortVersion: 2,
                                         available: this.available,
                                         applied: this.applied,
                                     };
@@ -1130,6 +974,7 @@
                     return {
                         src: this.src,
                         requestCount: 0,
+                        sortVersion: 2,
                         available: this.available,
                         applied: this.applied,
                     };

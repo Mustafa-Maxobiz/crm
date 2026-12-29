@@ -1,63 +1,93 @@
-<div
+<aside
     ref="sidebar"
-    class="duration-80 fixed top-[60px] z-[10002] h-full w-[200px] border-gray-200 bg-white pt-4 transition-all group-[.sidebar-collapsed]/container:w-[70px] dark:border-gray-800 dark:bg-gray-900 max-lg:hidden ltr:border-r rtl:border-l"
-    @mouseover="handleMouseOver"
-    @mouseleave="handleMouseLeave"
+    class="crm-desktop-sidebar fixed z-[10002] flex flex-col border-gray-200 bg-white pt-2 dark:border-gray-800 dark:bg-gray-900 max-lg:hidden ltr:border-r rtl:border-l"
+    data-desktop-sidebar
+    @pointerenter="onSidebarEnter"
+    @pointerleave="onSidebarLeave"
+    @focusin="onSidebarFocusIn"
+    @focusout="onSidebarFocusOut"
 >
-    <div class="journal-scroll h-[calc(100vh-100px)] overflow-hidden group-[.sidebar-collapsed]/container:overflow-visible">
-        <nav class="sidebar-rounded grid w-full gap-2">
-            <!-- Navigation Menu -->
+    <div class="crm-sidebar-scroll journal-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
+        <nav id="crm-desktop-navigation" class="grid w-full gap-1.5" aria-label="{{ __('admin::app.layouts.primary-navigation') }}">
             @foreach (admin_menu_items() as $menuItem)
-                <div class="px-4 group/item {{ $menuItem->isActive() ? 'active' : 'inactive' }}">
-                    <a
-                        class="flex gap-2 p-1.5 items-center cursor-pointer hover:rounded-lg {{ $menuItem->isActive() == 'active' ? 'bg-brandColor rounded-lg' : ' hover:bg-gray-100 hover:dark:bg-gray-950' }} peer"
-                        href="{{ ! in_array($menuItem->getKey(), ['settings', 'configuration']) && $menuItem->haveChildren() ? 'javascript:void(0)' : $menuItem->getUrl() }}"
-                        @mouseleave="!isMenuActive ? hoveringMenu = '' : {}"
-                        @mouseover="hoveringMenu='{{$menuItem->getKey()}}'"
-                        @click="isMenuActive = !isMenuActive"
-                    >
-                        <span class="{{ $menuItem->getIcon() }} text-2xl {{ $menuItem->isActive() ? 'text-white' : ''}}"></span>
+                @php
+                    $menuKey = $menuItem->getKey();
+                    $expandable = ! in_array($menuKey, ['settings', 'configuration'], true) && $menuItem->haveChildren();
+                    $hasActiveChild = $expandable && collect($menuItem->getChildren())->contains(fn ($child) => $child->isActive());
+                    $isActive = $menuItem->isActive() || $hasActiveChild;
+                    $menuLabel = core()->getConfigData('general.settings.menu.'.$menuKey) ?? $menuItem->getName();
+                    $linkClass = 'crm-sidebar-link flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-start font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brandColor '
+                        . ($isActive ? 'bg-brandColor text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800');
+                @endphp
 
-                        <div class="flex-1 flex justify-between items-center text-gray-600 dark:text-gray-300 font-medium whitespace-nowrap group-[.sidebar-collapsed]/container:hidden {{ $menuItem->isActive() ? 'text-white' : ''}} group">
-                            <p>{{ core()->getConfigData('general.settings.menu.'.$menuItem->getKey()) ?? $menuItem->getName() }}</p>
-                        
-                            @if ( ! in_array($menuItem->getKey(), ['settings', 'configuration']) && $menuItem->haveChildren())
-                                <i class="icon-right-arrow rtl:icon-left-arrow invisible text-2xl group-hover/item:visible {{ $menuItem->isActive() ? 'text-white' : ''}}"></i>
-                            @endif
-                        </div>
-                    </a>
-
-                    <!-- Submenu -->
-                    @if (
-                        ! in_array($menuItem->getKey(), ['settings', 'configuration'])
-                        && $menuItem->haveChildren()
-                    )
-                        <div
-                            class="absolute top-0 hidden flex-col bg-gray-100 ltr:left-[200px] rtl:right-[199px]"
-                            :class="[isMenuActive && (hoveringMenu == '{{$menuItem->getKey()}}') ? '!flex' : 'hidden']"
+                <div
+                    class="min-w-0"
+                    data-menu-key="{{ $menuKey }}"
+                    @if ($hasActiveChild) data-active-submenu @endif
+                >
+                    @if ($expandable)
+                        <button
+                            type="button"
+                            class="{{ $linkClass }}"
+                            :class="{ 'justify-center': !sidebarExpanded }"
+                            aria-label="{{ $menuLabel }}"
+                            title="{{ $menuLabel }}"
+                            :aria-expanded="sidebarExpanded && expandedSidebarMenu === '{{ $menuKey }}'"
+                            aria-controls="crm-submenu-{{ $menuKey }}"
+                            data-sidebar-submenu
+                            @click="toggleSidebarMenu('{{ $menuKey }}')"
                         >
-                            <div class="sidebar-rounded fixed z-[1000] h-full min-w-[140px] max-w-max bg-white pt-4 after:-right-[30px] dark:border-gray-800 dark:bg-gray-900 max-lg:hidden ltr:border-r rtl:border-x">
-                                <div class="journal-scroll h-[calc(100vh-100px)] overflow-hidden">
-                                    <nav class="grid w-full gap-2">
-                                        @foreach ($menuItem->getChildren() as $subMenuItem)
-                                            <div class="px-4 group/item {{ $menuItem->isActive() ? 'active' : 'inactive' }}">
-                                                <a
-                                                    href="{{ $subMenuItem->getUrl() }}"
-                                                    class="flex gap-2.5 p-2 items-center cursor-pointer hover:rounded-lg {{ $subMenuItem->isActive() == 'active' ? 'bg-brandColor rounded-lg' : ' hover:bg-gray-100 hover:dark:bg-gray-950' }} peer"
-                                                >
-                                                    <p class="text-gray-600 dark:text-gray-300 font-medium whitespace-nowrap {{ $subMenuItem->isActive() ? 'text-white' : ''}}">
-                                                        {{ core()->getConfigData('general.settings.menu.'.$subMenuItem->getKey()) ?? $subMenuItem->getName() }}
-                                                    </p>
-                                                </a>
-                                            </div>
-                                        @endforeach
-                                    </nav>
-                                </div>
-                            </div>
+                    @else
+                        <a
+                            href="{{ $menuItem->getUrl() }}"
+                            class="{{ $linkClass }}"
+                            :class="{ 'justify-center': !sidebarExpanded }"
+                            aria-label="{{ $menuLabel }}"
+                            title="{{ $menuLabel }}"
+                            @if ($menuItem->isActive()) aria-current="page" @endif
+                        >
+                    @endif
+
+                        <span class="{{ $menuItem->getIcon() }} shrink-0 text-2xl" aria-hidden="true"></span>
+                        <span v-show="sidebarExpanded" class="crm-sidebar-label min-w-0 flex-1 text-sm">{{ $menuLabel }}</span>
+
+                        @if ($expandable)
+                            <span
+                                v-show="sidebarExpanded"
+                                class="shrink-0 text-lg"
+                                :class="expandedSidebarMenu === '{{ $menuKey }}' ? 'icon-up-arrow' : 'icon-down-arrow'"
+                                aria-hidden="true"
+                            ></span>
+                        @endif
+
+                    @if ($expandable)
+                        </button>
+                    @else
+                        </a>
+                    @endif
+
+                    @if ($expandable)
+                        <div
+                            id="crm-submenu-{{ $menuKey }}"
+                            class="ms-4 mt-1 grid gap-1 border-s border-gray-200 ps-2 dark:border-gray-700"
+                            v-show="sidebarExpanded && expandedSidebarMenu === '{{ $menuKey }}'"
+                        >
+                            @foreach ($menuItem->getChildren() as $subMenuItem)
+                                @php
+                                    $subMenuLabel = core()->getConfigData('general.settings.menu.'.$subMenuItem->getKey()) ?? $subMenuItem->getName();
+                                @endphp
+                                <a
+                                    href="{{ $subMenuItem->getUrl() }}"
+                                    class="crm-sidebar-label block rounded-lg px-2 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brandColor {{ $subMenuItem->isActive() ? 'bg-brandColor text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}"
+                                    @if ($subMenuItem->isActive()) aria-current="page" @endif
+                                >
+                                    {{ $subMenuLabel }}
+                                </a>
+                            @endforeach
                         </div>
                     @endif
                 </div>
             @endforeach
         </nav>
     </div>
-</div>
+</aside>

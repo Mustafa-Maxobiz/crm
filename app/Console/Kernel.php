@@ -18,6 +18,30 @@ class Kernel extends ConsoleKernel
         $schedule->command('leads:send-followup-reminders --email')
             ->dailyAt('09:00')
             ->timezone(config('app.timezone'));
+
+        $schedule->command('leads:archive-expired')
+            ->dailyAt('00:05')
+            ->timezone(config('app.timezone'))
+            ->withoutOverlapping();
+
+        $schedule->command('leads:reintroduce-archived')
+            ->dailyAt('00:15')
+            ->timezone(config('app.timezone'))
+            ->withoutOverlapping();
+
+        $schedule->command('job-applications:send-follow-up-reminders')
+            ->everyFifteenMinutes()
+            ->timezone(config('app.timezone'))
+            ->withoutOverlapping();
+
+        $schedule->command('crm:capture-notifications')
+            ->everyMinute()
+            ->withoutOverlapping();
+
+        $schedule->command('developer-activities:send-reminders')
+            ->everyMinute()
+            ->timezone(config('app.timezone'))
+            ->withoutOverlapping();
     }
 
     /**

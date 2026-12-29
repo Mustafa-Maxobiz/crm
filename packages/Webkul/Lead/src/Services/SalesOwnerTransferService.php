@@ -112,6 +112,8 @@ class SalesOwnerTransferService
                 DB::table('lead_forwards')->insert($payload);
             }
 
+            app(\App\Services\CrmRealtime::class)->lead((int) $lockedLead->id, [$oldOwnerId, $newOwnerId]);
+
             return $lockedLead->refresh();
         });
     }

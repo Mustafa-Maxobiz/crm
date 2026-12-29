@@ -133,7 +133,7 @@
                             @lang('admin::app.leads.view.persons.empty-message')
                         </p>
 
-                        <p class="text-center text-sm text-gray-500 dark:text-gray-500">
+                        <p class="text-center text-sm text-gray-500 dark:text-gray-400">
                             @lang('admin::app.leads.view.persons.empty-hint')
                         </p>
                     </div>

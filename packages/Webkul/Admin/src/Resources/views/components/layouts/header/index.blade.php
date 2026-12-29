@@ -12,19 +12,10 @@
                     alt="{{ config('app.name') }}"
                 />
             @else
-                <img
-                    class="h-10 max-sm:hidden"
-                    src="{{ request()->cookie('dark_mode') ? vite()->asset('images/dark-logo.svg') : vite()->asset('images/logo.svg') }}"
-                    id="logo-image"
-                    alt="{{ config('app.name') }}"
-                />
-
-                <img
-                    class="h-8 max-w-[130px] object-contain sm:hidden"
-                    src="{{ request()->cookie('dark_mode') ? vite()->asset('images/mobile-dark-logo.svg') : vite()->asset('images/mobile-light-logo.svg') }}"
-                    id="logo-image"
-                    alt="{{ config('app.name') }}"
-                />
+                <img class="h-10 max-sm:hidden dark:hidden" src="{{ vite()->asset('images/logo.svg') }}" alt="{{ config('app.name') }}" data-crm-logo="desktop-light" />
+                <img class="hidden h-10 dark:block max-sm:!hidden" src="{{ vite()->asset('images/dark-logo.svg') }}" alt="{{ config('app.name') }}" data-crm-logo="desktop-dark" />
+                <img class="h-8 max-w-[130px] object-contain sm:hidden dark:hidden" src="{{ vite()->asset('images/mobile-light-logo.svg') }}" alt="{{ config('app.name') }}" data-crm-logo="mobile-light" />
+                <img class="hidden h-8 max-w-[130px] object-contain dark:block sm:!hidden" src="{{ vite()->asset('images/mobile-dark-logo.svg') }}" alt="{{ config('app.name') }}" data-crm-logo="mobile-dark" />
             @endif
         </a>
     </div>
@@ -43,14 +34,14 @@
             @include('admin::components.layouts.header.mobile.mega-search')
         </div>
         
-        <!-- Follow-up notifications -->
+        <!-- Notifications -->
         <v-followup-notifications></v-followup-notifications>
 
         <!-- Dark mode -->
         <v-dark>
             <div class="flex">
                 <span
-                    class="{{ request()->cookie('dark_mode') ? 'icon-light' : 'icon-dark' }} flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-2xl transition-all hover:bg-gray-100 dark:hover:bg-gray-950"
+                    class="{{ request()->cookie('dark_mode') === '1' ? 'icon-light' : 'icon-dark' }} flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-2xl transition-all hover:bg-gray-100 dark:hover:bg-gray-950"
                 ></span>
             </div>
         </v-dark>
@@ -175,11 +166,15 @@
         id="v-dark-template"
     >
         <div class="flex">
-            <span
+            <button
+                type="button"
                 class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-2xl transition-all hover:bg-gray-100 dark:hover:bg-gray-950"
                 :class="[isDarkMode ? 'icon-light' : 'icon-dark']"
+                :aria-pressed="Boolean(isDarkMode)"
+                aria-label="{{ __('admin::app.layouts.toggle-dark-mode') }}"
+                data-crm-theme-toggle
                 @click="toggle"
-            ></span>
+            ></button>
         </div>
     </script>
 
@@ -285,8 +280,7 @@
                                 </p>
 
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    @lang('admin::app.activities.notifications.due'):
-                                    @{{ formatDate(notification.schedule_from) }}
+                                    @{{ formatDate(notification.created_at) }}
                                 </p>
                             </div>
                         </div>
@@ -298,7 +292,7 @@
                                 :disabled="processingId === notification.id"
                                 @click.stop="markAsDone(notification)"
                             >
-                                @{{ ['call', 'meeting'].includes(notification.type) ? labels.markRead : labels.markDone }}
+                                @{{ labels.markRead }}
                             </button>
                         </div>
                     </div>
@@ -313,10 +307,11 @@
 
                 <a
                     class="block border-t border-gray-200 px-4 py-3 text-center text-sm font-medium text-brandColor hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-950"
-                    href="{{ route('admin.activities.index') }}"
+                    href="{{ route('admin.notifications.index') }}"
                 >
-                    @lang('admin::app.activities.notifications.view-all')
+                    @lang('admin::notifications.view-all')
                 </a>
+                <a class="block border-t border-gray-200 px-4 py-3 text-center text-sm font-medium text-brandColor dark:border-gray-800" href="{{ route('admin.notifications.activities') }}">@lang('admin::notifications.activities')</a>
             </div>
         </div>
     </script>
@@ -331,8 +326,6 @@
 
                     count: 0,
 
-                    unreadMessagesCount: 0,
-
                     notifications: [],
 
                     processingId: null,
@@ -343,16 +336,17 @@
 
                     timezone: "{{ config('app.timezone') }}",
 
+                    notificationDateFormat: @json(\Webkul\Admin\Support\DateDisplay::usesDayFirst($activeRole?->name) ? 'DD/MM/yyyy, h:mm A' : 'd MMM yyyy, h:mm A'),
+
                     labels: {
                         markRead: @json(trans('admin::app.activities.notifications.mark-read')),
-                        markDone: @json(trans('admin::app.activities.notifications.mark-done')),
                     },
                 };
             },
 
             computed: {
                 hasUnreadNotifications() {
-                    return this.count > 0 || this.unreadMessagesCount > 0;
+                    return this.count > 0;
                 },
 
                 countLabel() {
@@ -362,8 +356,11 @@
 
             mounted() {
                 this.fetchNotifications();
+                this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => this.fetchNotifications(), "inbox");
 
-                this.refreshInterval = setInterval(this.fetchNotifications, 15000);
+                this.refreshInterval = setInterval(() => {
+                    if (!window.crmRealtime?.isConnected()) this.fetchNotifications();
+                }, 15000);
 
                 window.addEventListener('click', this.handleOutsideClick);
 
@@ -376,6 +373,7 @@
 
             beforeUnmount() {
                 clearInterval(this.refreshInterval);
+                this.unsubscribeRealtime?.();
 
                 window.removeEventListener('click', this.handleOutsideClick);
 
@@ -413,8 +411,6 @@
                         .then(response => {
                             this.count = response.data.count;
 
-                            this.unreadMessagesCount = response.data.unread_messages_count;
-
                             this.notifications = Array.isArray(response.data.notifications)
                                 ? response.data.notifications
                                 : [];
@@ -427,9 +423,7 @@
                     this.$axios
                         .put("{{ route('admin.activities.notifications.done', 'replaceId') }}".replace('replaceId', notification.id))
                         .then(response => {
-                            this.notifications = this.notifications.filter(item => item.id !== notification.id);
-
-                            this.count = Math.max(this.count - 1, 0);
+                            this.fetchNotifications();
 
                             this.$emitter.emit('add-flash', { type: 'success', message: response.data.message });
                         })
@@ -460,7 +454,7 @@
                         return '';
                     }
 
-                    return this.$admin.formatDate(date, 'd MMM yyyy, h:mm A', this.timezone);
+                    return this.$admin.formatDate(date, this.notificationDateFormat, this.timezone);
                 },
 
                 capitalize(value) {
@@ -473,12 +467,12 @@
 
                 typeIconClass(type) {
                     const icons = {
-                        call: 'icon-call bg-cyan-200 text-cyan-800 dark:!text-cyan-800',
-                        meeting: 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-800',
-                        followup: 'icon-notification bg-yellow-200 text-yellow-900 dark:!text-yellow-900',
+                        call: 'icon-call bg-cyan-200 text-cyan-800 dark:!text-cyan-300',
+                        meeting: 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-300',
+                        followup: 'icon-notification bg-yellow-200 text-yellow-900 dark:!text-yellow-300',
                     };
 
-                    return icons[type] ?? 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-800';
+                    return icons[type] ?? 'icon-activity bg-blue-200 text-blue-800 dark:!text-blue-300';
                 },
             },
         });
@@ -488,11 +482,7 @@
 
             data() {
                 return {
-                    isDarkMode: {{ request()->cookie('dark_mode') ?? 0 }},
-
-                    logo: "{{ vite()->asset('images/logo.svg') }}",
-
-                    dark_logo: "{{ vite()->asset('images/dark-logo.svg') }}",
+                    isDarkMode: {{ request()->cookie('dark_mode') === '1' ? 1 : 0 }},
                 };
             },
 
@@ -508,15 +498,7 @@
 
                     document.documentElement.classList.toggle('dark', this.isDarkMode === 1);
 
-                    if (this.isDarkMode) {
-                        this.$emitter.emit('change-theme', 'dark');
-
-                        document.getElementById('logo-image').src = this.dark_logo;
-                    } else {
-                        this.$emitter.emit('change-theme', 'light');
-
-                        document.getElementById('logo-image').src = this.logo;
-                    }
+                    this.$emitter.emit('change-theme', this.isDarkMode ? 'dark' : 'light');
                 },
 
                 isDarkModeCookie() {

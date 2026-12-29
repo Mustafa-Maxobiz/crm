@@ -7,6 +7,7 @@
         $dashboardRoleLabel = match ($dashboardVariant) {
             'bde' => 'BDE',
             'lge' => 'Lead Gen Executive',
+            'lge_jobs' => 'LGE Jobs',
             'data_scraper' => 'Data Scraper',
             'lead_clouser' => 'Closer',
             default => 'SDR',
@@ -37,6 +38,7 @@
                 sections-url="{{ route('admin.dashboard.lead_sections', ['variant' => $dashboardVariant, 'show_meetings' => $showMeetings ? 1 : 0]) }}"
                 :show-us-features='@json($showUsFeatures)'
                 :show-meetings='@json($showMeetings)'
+                dashboard-variant="{{ $dashboardVariant }}"
             >
                 <div class="light-shimmer-bg dark:shimmer h-[620px] rounded-lg"></div>
             </v-sdr-lead-sections>
@@ -47,6 +49,7 @@
                 <v-sdr-today-summary
                     sections-url="{{ route('admin.dashboard.lead_sections', ['variant' => $dashboardVariant, 'show_meetings' => $showMeetings ? 1 : 0]) }}"
                     :show-meetings='@json($showMeetings)'
+                    dashboard-variant="{{ $dashboardVariant }}"
                 >
                     <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                         <div class="mb-3 grid gap-1">
@@ -75,14 +78,14 @@
                     <div class="mb-4 flex items-center justify-between gap-4">
                         <div class="grid gap-1">
                             <p class="text-lg font-semibold text-gray-800 dark:text-white">
-                                {{ $dashboardVariant === 'bde' ? 'Lead Work Summary' : ($dashboardVariant === 'lge' ? 'Activity Summary' : ($dashboardVariant === 'data_scraper' ? 'Today Summary' : ($dashboardVariant === 'lead_clouser' ? 'Meeting Summary' : 'Call Summary'))) }}
+                                {{ $dashboardVariant === 'bde' ? 'Lead Work Summary' : (in_array($dashboardVariant, ['lge', 'lge_jobs'], true) ? 'Activity Summary' : ($dashboardVariant === 'data_scraper' ? 'Today Summary' : ($dashboardVariant === 'lead_clouser' ? 'Meeting Summary' : 'Call Summary'))) }}
                             </p>
 
                             <p class="text-sm text-gray-500 dark:text-gray-400">
                                 @if ($dashboardVariant === 'bde')
                                     Daily, weekly, and monthly BD Executive lead work.
-                                @elseif ($dashboardVariant === 'lge')
-                                    Daily, weekly, and monthly Lead Gen Executive activity.
+                                @elseif (in_array($dashboardVariant, ['lge', 'lge_jobs'], true))
+                                    Daily, weekly, and monthly {{ $dashboardVariant === 'lge_jobs' ? 'LGE Jobs' : 'Lead Gen Executive' }} activity.
                                 @elseif ($dashboardVariant === 'data_scraper')
                                     Daily, weekly, and monthly Data Scraper lead work.
                                 @elseif ($dashboardVariant === 'lead_clouser')
@@ -111,7 +114,7 @@
         </div>
     </div>
 
-    @if ($showDashboardCalendar)
+    @if ($showDashboardCalendar && $dashboardVariant !== 'lge_jobs')
         <div class="mt-4">
             <v-sdr-dashboard-calendar
                 calendar-url="{{ route('admin.dashboard.calendar_events', ['variant' => $dashboardVariant]) }}"
@@ -146,7 +149,7 @@
                         </p>
 
                         <p class="text-sm text-gray-500 dark:text-gray-400">
-                            Meetings and follow-ups scheduled for today.
+                            @{{ dashboardVariant === 'lge_jobs' ? 'Interviews and assessments scheduled for today.' : 'Meetings and follow-ups scheduled for today.' }}
                         </p>
                     </div>
                 </div>
@@ -160,7 +163,7 @@
                         class="rounded-md border border-gray-200 p-3 dark:border-gray-800"
                     >
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Meetings
+                            @{{ dashboardVariant === 'lge_jobs' ? 'Interviews' : 'Meetings' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -174,7 +177,7 @@
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Follow-ups
+                            @{{ dashboardVariant === 'lge_jobs' ? 'Assessments' : 'Follow-ups' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -211,14 +214,14 @@
                 <div class="flex items-center justify-between gap-3 border-b border-gray-200 p-3 dark:border-gray-800 max-lg:flex-wrap">
                     <div class="grid gap-1">
                         <p class="text-lg font-semibold text-gray-800 dark:text-white">
-                            @{{ isBdeDashboard ? 'Lead Work Summary' : (isLgeDashboard ? 'Activity Summary' : (isDataScraperDashboard ? 'Today Summary' : (isCloserDashboard ? 'Meeting Summary' : 'Call Summary'))) }}
+                            @{{ isBdeDashboard ? 'Lead Work Summary' : ((isLgeDashboard || isLgeJobsDashboard) ? 'Activity Summary' : (isDataScraperDashboard ? 'Today Summary' : (isCloserDashboard ? 'Meeting Summary' : 'Call Summary'))) }}
                         </p>
 
                         <p class="text-sm text-gray-500 dark:text-gray-400">
                             @{{ isBdeDashboard
                                 ? `${periodLabel} BD Executive lead work.`
-                                : (isLgeDashboard
-                                ? `${periodLabel} Lead Gen Executive activity.`
+                                : (isLgeDashboard || isLgeJobsDashboard
+                                ? `${periodLabel} ${isLgeJobsDashboard ? 'LGE Jobs' : 'Lead Gen Executive'} activity.`
                                 : (isDataScraperDashboard
                                 ? `${periodLabel} Data Scraper lead work.`
                                 : (isCloserDashboard
@@ -255,7 +258,7 @@
                             <button
                                 type="button"
                                 class="secondary-button !min-h-[37px] !px-3"
-                                :title="rangeLabel"
+                                :title="displayRangeLabel"
                                 @click="openRangePicker"
                             >
                                 <span class="icon-calendar text-xl"></span>
@@ -299,7 +302,7 @@
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Follow-ups
+                            @{{ dashboardVariant === 'lge_jobs' ? 'Assessments' : 'Follow-ups' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -355,12 +358,12 @@
                 </div>
 
                 <div
-                    v-else-if="isLgeDashboard"
+                    v-else-if="isLgeDashboard || isLgeJobsDashboard"
                     class="grid flex-1 grid-cols-3 gap-2.5 p-3 max-lg:grid-cols-2 max-sm:grid-cols-1"
                 >
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Requests Sent
+                            @{{ isLgeJobsDashboard ? 'Applications' : 'Requests Sent' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -374,7 +377,7 @@
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Accepted
+                            @{{ isLgeJobsDashboard ? 'Follow-up Bucket' : 'Accepted' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -382,13 +385,13 @@
                         </p>
 
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Accepted in selected period
+                            @{{ isLgeJobsDashboard ? 'Applications in this bucket' : 'Accepted in selected period' }}
                         </p>
                     </div>
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Responses / Leads
+                            @{{ isLgeJobsDashboard ? 'Interview Bucket' : 'Responses / Leads' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -396,13 +399,13 @@
                         </p>
 
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Leads in selected period
+                            @{{ isLgeJobsDashboard ? 'Applications in this bucket' : 'Leads in selected period' }}
                         </p>
                     </div>
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Lead Forward
+                            @{{ isLgeJobsDashboard ? 'Assessment Bucket' : 'Lead Forward' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -410,13 +413,13 @@
                         </p>
 
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Cold leads forwarded to SDRs
+                            @{{ isLgeJobsDashboard ? 'Applications in this bucket' : 'Cold leads forwarded to SDRs' }}
                         </p>
                     </div>
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Booked Meetings
+                            @{{ isLgeJobsDashboard ? 'Won Applications' : 'Booked Meetings' }}
                         </p>
 
                         <p class="mt-2 text-2xl font-semibold text-gray-800 dark:text-white">
@@ -424,13 +427,13 @@
                         </p>
 
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Meetings in selected period
+                            @{{ isLgeJobsDashboard ? 'Successful applications' : 'Meetings in selected period' }}
                         </p>
                     </div>
 
                     <div class="rounded-md border border-gray-200 p-3 dark:border-gray-800">
                         <p class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
-                            Won / Lost
+                            @{{ 'Won / Lost' }}
                         </p>
 
                         <div class="mt-2 flex items-end gap-3">
@@ -745,7 +748,7 @@
                                 </div>
                             </div>
 
-                            <div class="sdr-dashboard-calendar-grid">
+                            <div class="sdr-dashboard-calendar-grid" :class="{ 'sdr-dashboard-calendar-grid-day': viewType === 'day' }">
                                 <div
                                     v-for="day in calendarDays"
                                     :key="day.key"
@@ -795,9 +798,9 @@
                                             :key="event.id"
                                             type="button"
                                             class="sdr-dashboard-calendar-event"
-                                            :class="event.type === 'Meeting'
+                                            :class="['Meeting', 'Interview'].includes(event.type)
                                                 ? (event.is_done && event.meeting_attended ? 'meeting-attended' : 'meeting')
-                                                : 'followup'"
+                                                : (event.type === 'Assessment' ? 'assessment' : 'followup')"
                                             v-tooltip="{
                                                 content: tooltipForEvent(event),
                                                 html: true,
@@ -941,7 +944,7 @@
                                             :class="{'active': isCalendarFilterActive('meeting')}"
                                             @click="setCalendarFilter('meeting')"
                                         >
-                                            Meetings @{{ summary.meetings }}
+                                            @{{ dashboardVariant === 'lge_jobs' ? 'Interviews' : 'Meetings' }} @{{ summary.meetings }}
                                         </button>
 
                                         <button
@@ -950,7 +953,7 @@
                                             :class="{'active': ! showMeetings || isCalendarFilterActive('followup')}"
                                             @click="setCalendarFilter('followup')"
                                         >
-                                            Follow-ups @{{ summary.followups }}
+                                            @{{ dashboardVariant === 'lge_jobs' ? 'Assessments' : 'Follow-ups' }} @{{ summary.followups }}
                                         </button>
 
                                         <button
@@ -1114,11 +1117,15 @@
                         type: String,
                         default: 'sdr',
                     },
+                    defaultView: {
+                        type: String,
+                        default: 'week',
+                    },
                 },
 
                 data() {
                     return {
-                        viewType: 'week',
+                        viewType: this.defaultView,
                         currentDate: this.formatDateForInput(new Date()),
                         events: [],
                         period: {
@@ -1127,6 +1134,7 @@
                         },
                         isLoading: false,
                         viewOptions: [
+                            { label: 'Day', value: 'day' },
                             { label: 'Week', value: 'week' },
                             { label: 'Month', value: 'month' },
                         ],
@@ -1193,6 +1201,16 @@
                             return 'Calendar';
                         }
 
+                        if (this.viewType === 'day') {
+                            if (['lge', 'lge_jobs', 'developer'].includes(this.dashboardVariant)) {
+                                return this.$admin.formatDate(this.period.start, 'DD/MM/yyyy');
+                            }
+
+                            return new Intl.DateTimeFormat('en-US', {
+                                weekday: 'long', month: 'short', day: 'numeric', year: 'numeric',
+                            }).format(new Date(`${this.period.start}T00:00:00`));
+                        }
+
                         if (this.viewType === 'month') {
                             return new Intl.DateTimeFormat('en-US', {
                                 month: 'long',
@@ -1204,13 +1222,17 @@
                     },
 
                     calendarSubtitle() {
-                        return 'Meetings and follow-ups';
+                        return ['developer', 'lge_jobs'].includes(this.dashboardVariant)
+                            ? 'Interviews and assessments'
+                            : 'Meetings and follow-ups';
                     },
                 },
 
                 mounted() {
                     this.getEvents();
+                    this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => this.getEvents());
                 },
+                beforeUnmount() { this.unsubscribeRealtime?.(); },
 
                 methods: {
                     setViewType(viewType) {
@@ -1227,6 +1249,8 @@
 
                         if (this.viewType === 'month') {
                             date.setMonth(date.getMonth() + direction);
+                        } else if (this.viewType === 'day') {
+                            date.setDate(date.getDate() + direction);
                         } else {
                             date.setDate(date.getDate() + (direction * 7));
                         }
@@ -1327,6 +1351,10 @@
                     },
 
                     shortDate(date) {
+                        if (['lge', 'lge_jobs', 'developer'].includes(this.dashboardVariant)) {
+                            return this.$admin.formatDate(date, 'DD/MM/yyyy');
+                        }
+
                         return new Intl.DateTimeFormat('en-US', {
                             month: 'short',
                             day: 'numeric',
@@ -1359,6 +1387,10 @@
                     showMeetings: {
                         type: Boolean,
                         default: true,
+                    },
+                    dashboardVariant: {
+                        type: String,
+                        default: 'sdr',
                     },
                 },
 
@@ -1411,11 +1443,11 @@
                             : this.todayCalendar.filter((item) => item.type !== 'Meeting');
 
                         if (this.calendarFilter === 'meeting') {
-                            return items.filter((item) => item.type === 'Meeting');
+                            return items.filter((item) => ['Meeting', 'Interview'].includes(item.type));
                         }
 
                         if (this.calendarFilter === 'followup') {
-                            return items.filter((item) => item.type === 'Follow-up');
+                            return items.filter((item) => ['Follow-up', 'Assessment'].includes(item.type));
                         }
 
                         return items;
@@ -1428,12 +1460,24 @@
                     },
 
                     calendarDateDescription() {
+                        if (this.dashboardVariant === 'lge_jobs') {
+                            return this.isSelectedCalendarDateToday
+                                ? 'Interviews and assessments due today'
+                                : `Interviews and assessments due on ${this.calendarDateLabel}`;
+                        }
+
                         return this.isSelectedCalendarDateToday
                             ? 'Meetings and follow-ups due today'
                             : `Meetings and follow-ups due on ${this.calendarDateLabel}`;
                     },
 
                     calendarFollowupDescription() {
+                        if (this.dashboardVariant === 'lge_jobs') {
+                            return this.isSelectedCalendarDateToday
+                                ? 'Assessments due today'
+                                : `Assessments due on ${this.calendarDateLabel}`;
+                        }
+
                         return this.isSelectedCalendarDateToday
                             ? 'Follow-ups due today'
                             : `Follow-ups due on ${this.calendarDateLabel}`;
@@ -1442,6 +1486,10 @@
                     calendarDateLabel() {
                         if (! this.calendarDate) {
                             return 'Select Date';
+                        }
+
+                        if (['lge', 'lge_jobs', 'developer'].includes(this.dashboardVariant)) {
+                            return this.$admin.formatDate(this.calendarDate, 'DD/MM/yyyy');
                         }
 
                         return new Intl.DateTimeFormat('en-US', {
@@ -1463,12 +1511,16 @@
 
                     this.getSections();
 
-                    this.refreshInterval = setInterval(this.getSections, 60000);
+                    this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => this.getSections(true));
+                    this.refreshInterval = setInterval(() => {
+                        if (!window.crmRealtime?.isConnected()) this.getSections(true);
+                    }, 60000);
                 },
 
                 beforeUnmount() {
                     clearInterval(this.refreshInterval);
                     this.calendarDatePicker?.destroy?.();
+                    this.unsubscribeRealtime?.();
                 },
 
                 methods: {
@@ -1583,7 +1635,7 @@
                     itemTypeClass(item) {
                         const sourceClass = this.isWarm(item) ? ' warm-source' : '';
 
-                        if (item.type === 'Meeting') {
+                        if (['Meeting', 'Interview'].includes(item.type)) {
                             return `meeting${sourceClass}`;
                         }
 
@@ -1619,7 +1671,7 @@
                         }
                     },
 
-                    getSections() {
+                    getSections(preservePage = false) {
                         this.$axios.get(this.sectionsUrl, {
                             params: {
                                 date: this.calendarDate,
@@ -1639,7 +1691,7 @@
                                     followups: summary.followups || 0,
                                     total: this.showMeetings ? (summary.total || 0) : (summary.followups || 0),
                                 };
-                                this.pages = {
+                                if (!preservePage) this.pages = {
                                     'today-calendar': 1,
                                 };
                             })
@@ -1669,6 +1721,10 @@
                         type: Boolean,
                         default: true,
                     },
+                    dashboardVariant: {
+                        type: String,
+                        default: 'sdr',
+                    },
                 },
 
                 data() {
@@ -1685,11 +1741,15 @@
                 mounted() {
                     this.getSummary();
 
-                    this.refreshInterval = setInterval(this.getSummary, 60000);
+                    this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => this.getSummary());
+                    this.refreshInterval = setInterval(() => {
+                        if (!window.crmRealtime?.isConnected()) this.getSummary();
+                    }, 60000);
                 },
 
                 beforeUnmount() {
                     clearInterval(this.refreshInterval);
+                    this.unsubscribeRealtime?.();
                 },
 
                 methods: {
@@ -1807,6 +1867,10 @@
                         return this.dashboardVariant === 'lge';
                     },
 
+                    isLgeJobsDashboard() {
+                        return this.dashboardVariant === 'lge_jobs';
+                    },
+
                     isDataScraperDashboard() {
                         return this.dashboardVariant === 'data_scraper';
                     },
@@ -1819,8 +1883,16 @@
                         return this.periodOptions.find((option) => option.value === this.period)?.label || 'Day';
                     },
 
-                    rangeLabel() {
+                    displayRangeLabel() {
+                        if (['lge', 'lge_jobs', 'developer'].includes(this.dashboardVariant)) {
+                            return this.shortDate(this.filters.startDate) + ' to ' + this.shortDate(this.filters.endDate);
+                        }
+
                         return `${this.filters.startDate} to ${this.filters.endDate}`;
+                    },
+
+                    rangeLabel() {
+                        return this.filters.startDate + ' to ' + this.filters.endDate;
                     },
 
                     compactRangeLabel() {
@@ -1829,7 +1901,8 @@
                         }
 
                         if (this.filters.startDate === this.filters.endDate) {
-                            return this.filters.startDate;
+                            return ['lge', 'lge_jobs', 'developer'].includes(this.dashboardVariant)
+                                ? this.shortDate(this.filters.startDate) : this.filters.startDate;
                         }
 
                         return `${this.shortDate(this.filters.startDate)} - ${this.shortDate(this.filters.endDate)}`;
@@ -1842,6 +1915,11 @@
                     this.$nextTick(() => this.activateRangePicker());
 
                     this.getSummary();
+                    this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => this.getSummary());
+                },
+                beforeUnmount() {
+                    this.unsubscribeRealtime?.();
+                    this.rangePicker?.destroy?.();
                 },
 
                 watch: {
@@ -1914,6 +1992,10 @@
                     },
 
                     shortDate(date) {
+                        if (['lge', 'lge_jobs', 'developer'].includes(this.dashboardVariant)) {
+                            return this.$admin.formatDate(date, 'DD/MM/yyyy');
+                        }
+
                         const value = new Date(`${date}T00:00:00`);
 
                         return new Intl.DateTimeFormat('en-US', {
@@ -2288,6 +2370,11 @@
                 color: #b91c1c;
             }
 
+            .sdr-dashboard-calendar-event.assessment {
+                background: #ede9fe;
+                color: #6d28d9;
+            }
+
             .sdr-dashboard-calendar-event:hover {
                 filter: brightness(0.97);
             }
@@ -2382,6 +2469,11 @@
             .dark .sdr-dashboard-calendar-event.meeting {
                 background: rgba(30, 64, 175, 0.35);
                 color: #bfdbfe;
+            }
+
+            .dark .sdr-dashboard-calendar-event.assessment {
+                background: rgba(109, 40, 217, 0.28);
+                color: #ddd6fe;
             }
 
             .dark .sdr-dashboard-calendar-event.followup {

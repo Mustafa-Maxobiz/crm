@@ -36,6 +36,18 @@ function mockNoChildSources(): void
     \Illuminate\Support\Facades\DB::shouldReceive('table')
         ->with('lead_sources')
         ->andReturn($legacyBuilder);
+
+    // Non-admin lead access resolves Team Lead visibility through the active
+    // user_roles assignment. These tests use ordinary non-TL users.
+    $teamRoleBuilder = \Mockery::mock();
+    $teamRoleBuilder->shouldReceive('where')->with('user_id', \Mockery::any())->andReturnSelf();
+    $teamRoleBuilder->shouldReceive('where')->with('role_id', \Mockery::any())->andReturnSelf();
+    $teamRoleBuilder->shouldReceive('where')->with('is_tl', 1)->andReturnSelf();
+    $teamRoleBuilder->shouldReceive('exists')->andReturnFalse();
+
+    \Illuminate\Support\Facades\DB::shouldReceive('table')
+        ->with('user_roles')
+        ->andReturn($teamRoleBuilder);
 }
 
 beforeEach(function () {

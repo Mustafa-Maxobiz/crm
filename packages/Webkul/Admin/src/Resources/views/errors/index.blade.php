@@ -10,7 +10,7 @@
             <div class="flex w-full flex-col gap-6">
                 <img
                     src="{{ 
-                        request()->cookie('dark_mode') 
+                        request()->cookie('dark_mode') === '1'
                         ? vite()->asset('images/dark-logo.svg') 
                         : vite()->asset('images/logo.svg') 
                     }}"

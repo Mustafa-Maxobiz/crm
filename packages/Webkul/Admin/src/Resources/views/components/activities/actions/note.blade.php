@@ -11,7 +11,7 @@
         class="flex h-[74px] w-[84px] flex-col items-center justify-center gap-1 rounded-lg border border-transparent bg-orange-200 font-medium text-orange-800 transition-all hover:border-orange-400"
         @click="$refs.noteActionComponent.openModal('mail')"
     >
-        <span class="icon-note text-2xl dark:!text-orange-800"></span>
+        <span class="icon-note text-2xl dark:!text-orange-300"></span>
 
         @lang('admin::app.components.activities.actions.note.btn')
     </button>

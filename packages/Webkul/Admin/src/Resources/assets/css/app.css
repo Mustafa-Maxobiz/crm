@@ -1,3 +1,5 @@
+@import "./dark-mode.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -513,7 +515,7 @@
     }
 
     .transparent-button {
-        @apply flex cursor-pointer appearance-none place-content-center items-center gap-x-1 whitespace-nowrap rounded-md border-2 border-transparent px-3 py-1.5 font-semibold text-gray-600 transition-all marker:shadow hover:bg-gray-100 focus:bg-gray-100 dark:hover:bg-gray-950 dark:focus:bg-gray-950;
+        @apply flex cursor-pointer appearance-none place-content-center items-center gap-x-1 whitespace-nowrap rounded-md border-2 border-transparent px-3 py-1.5 font-semibold text-gray-600 transition-all marker:shadow hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-950 dark:focus:bg-gray-950;
     }
 
     ::-webkit-scrollbar {
@@ -558,11 +560,6 @@
     .draggable-ghost {
         opacity: 0.5;
         background: #e0e7ff;
-    }
-
-    html.dark [class^="icon-"],
-    html.dark [class*=" icon-"]{
-        color: #d1d5db;
     }
 
     p {
@@ -678,4 +675,92 @@
 
 .tox.tox-silver-sink.tox-tinymce-aux {
     z-index: 99999;
+}
+
+
+/* One responsive width for the fixed sidebar and its reserved layout space. */
+.crm-admin-layout {
+    --crm-sidebar-compact-width: 70px;
+    --crm-sidebar-expanded-width: clamp(210px, 17vw, 248px);
+    --crm-sidebar-width: var(--crm-sidebar-compact-width);
+}
+
+.crm-admin-layout[data-admin-sidebar="true"] {
+    --crm-sidebar-expanded-width: clamp(232px, 19vw, 300px);
+}
+
+.crm-admin-layout.sidebar-not-collapsed {
+    --crm-sidebar-width: var(--crm-sidebar-expanded-width);
+}
+
+.crm-desktop-sidebar {
+    inset-block: 60px 0;
+    inset-inline-start: 0;
+    width: var(--crm-sidebar-width);
+    overflow: hidden;
+    transition: width 160ms ease;
+}
+
+.crm-sidebar-scroll {
+    overscroll-behavior-y: contain;
+}
+
+.crm-sidebar-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+
+/* Keep server-rendered labels hidden until Vue applies v-show on mount. */
+.crm-admin-layout[v-cloak] .crm-sidebar-label {
+    display: none !important;
+}
+
+.admin-layout-main {
+    box-sizing: border-box;
+    flex: 1 1 0%;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    margin-inline-start: 0;
+}
+
+@media (min-width: 1024px) {
+    #app .crm-admin-layout {
+        padding-inline-start: var(--crm-sidebar-width);
+        transition: padding-inline-start 160ms ease;
+    }
+}
+
+@media (max-width: 1023px) {
+    #app .crm-admin-layout {
+        padding-inline-start: 0;
+    }
+
+    .admin-layout-main {
+        width: 100%;
+        margin-inline-start: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #app .crm-admin-layout,
+    .crm-desktop-sidebar {
+        transition: none;
+    }
+}
+
+/* Grid items stretch by default; keep the activity filter action compact. */
+.developer-filter-submit {
+    display: inline-flex !important;
+    width: max-content !important;
+    max-width: 100%;
+    justify-self: start;
+}
+
+@media (max-width: 639px) {
+    .developer-filter-submit {
+        width: 100%;
+        justify-self: stretch;
+    }
 }

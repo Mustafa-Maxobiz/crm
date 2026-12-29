@@ -409,6 +409,44 @@ class SourceAccessService
         return in_array((int) $stageId, $accessible, true);
     }
 
+    /** Check stage access across all assigned roles without consulting session active-role state. */
+    public function ownerCanAccessStage(int $ownerId, int $stageId): bool
+    {
+        $user = \Webkul\User\Models\User::query()->find($ownerId);
+        if (! $user || ! (bool) $user->status) {
+            return false;
+        }
+
+        $roles = app(ActiveRoleService::class)->assignedRoles($user);
+
+        return $this->assignedRolesCanAccessStage($roles, $stageId);
+    }
+
+    /** Check role stage access safely for both Support and Eloquent collections. */
+    public function assignedRolesCanAccessStage(iterable $roles, int $stageId): bool
+    {
+        foreach ($roles as $role) {
+            if (! $role) {
+                continue;
+            }
+
+            if (method_exists($role, 'loadMissing')) {
+                $role->loadMissing('pipelineStages');
+            }
+
+            if ($role->permission_type === 'all') {
+                return true;
+            }
+
+            $stages = collect($role->pipelineStages ?? []);
+            if ($stages->isEmpty() || $stages->contains(fn ($stage) => (int) $stage->id === $stageId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Filter a pipeline stage collection to stages the current user may use.
      *
@@ -886,6 +924,10 @@ class SourceAccessService
             return false;
         }
 
+        if (! $this->leadMatchesSourceScope($lead, $user)) {
+            return false;
+        }
+
         if (! $this->leadMatchesOrganizationScope($lead, $user)) {
             return false;
         }
@@ -900,7 +942,10 @@ class SourceAccessService
         $visibleUserIds = $this->getActiveRoleTeamUserIds($user);
         $isCurrentSalesOwner = in_array((int) ($leadAttributes['user_id'] ?? 0), $visibleUserIds, true);
         $isLeadOwner = in_array((int) ($leadAttributes['lead_owner_id'] ?? 0), $visibleUserIds, true);
-        $isPreviousSalesOwner = $this->leadWasForwardedFromAnyUser($lead, $visibleUserIds);
+        $isPreviousSalesOwner = (
+            (bool) ($leadAttributes['forwarded_from_current_user'] ?? false)
+            && (int) auth()->guard('user')->id() === (int) $user->id
+        ) || $this->leadWasForwardedFromAnyUser($lead, $visibleUserIds);
 
         if (! $isCurrentSalesOwner && ! $isLeadOwner && ! $isPreviousSalesOwner) {
             return false;
@@ -1019,6 +1064,8 @@ class SourceAccessService
 
     public function applyLeadQueryScope(Builder $query): Builder
     {
+        $query->whereNull($query->getModel()->qualifyColumn('archived_at'));
+
         $query = $this->applyDisqualificationQueryScope($query);
 
         $query = $this->applyAccessibleStageScope($query);
@@ -1028,11 +1075,24 @@ class SourceAccessService
 
     public function applyLeadTableScope(QueryBuilder $query): QueryBuilder
     {
+        $query->whereNull('leads.archived_at');
+
         $query = $this->applyDisqualificationTableScope($query);
 
         $query = $this->applyAccessibleStageTableScope($query);
 
         return $this->applyOrganizationTableScope($query);
+    }
+
+    /** Apply role, owner, organization, source and stage restrictions to archived lead rows. */
+    public function applyArchivedLeadTableScope(QueryBuilder $query): QueryBuilder
+    {
+        $query = $this->applyLeadOwnerVisibilityTableScope($query);
+        $query = $this->applyDisqualificationTableScope($query);
+        $query = $this->applyAccessibleStageTableScope($query);
+        $query = $this->applyOrganizationTableScope($query);
+
+        return $this->applySourceTableScope($query);
     }
 
     /**

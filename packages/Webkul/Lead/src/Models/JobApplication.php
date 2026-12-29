@@ -1,0 +1,90 @@
+<?php
+
+namespace Webkul\Lead\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Webkul\Activity\Models\ActivityProxy;
+use Webkul\User\Models\UserProxy;
+
+class JobApplication extends Model
+{
+    public const BUCKETS = ['follow_up', 'interview', 'assessment', 'won', 'lost'];
+
+    protected $table = 'job_applications';
+
+    protected $fillable = [
+        'company_name', 'position', 'developer_profile', 'country', 'application_date',
+        'budget_min', 'budget_max', 'budget_currency',
+        'job_description', 'job_description_url', 'application_url', 'recruiter_name',
+        'recruiter_email', 'recruiter_phone', 'bucket', 'follow_up_mode', 'follow_up_attempt', 'next_follow_up_at',
+        'offer_salary', 'offer_currency', 'offer_date', 'expected_joining_date', 'loss_reason', 'loss_notes', 'closed_at',
+        'remarks', 'creator_id', 'assigned_user_id',
+    ];
+
+    protected $casts = [
+        'application_date' => 'date',
+        'budget_min' => 'decimal:2',
+        'budget_max' => 'decimal:2',
+        'next_follow_up_at' => 'datetime',
+        'offer_salary' => 'decimal:2',
+        'offer_date' => 'date',
+        'expected_joining_date' => 'date',
+        'closed_at' => 'datetime',
+    ];
+
+    public function formattedBudget(): ?string
+    {
+        if ($this->budget_min === null && $this->budget_max === null) {
+            return null;
+        }
+
+        $format = static function ($value): string {
+            $num = (float) $value;
+
+            return fmod($num, 1.0) === 0.0
+                ? number_format($num, 0)
+                : number_format($num, 2);
+        };
+
+        $range = match (true) {
+            $this->budget_min !== null && $this->budget_max !== null => $format($this->budget_min).' – '.$format($this->budget_max),
+            $this->budget_min !== null => 'From '.$format($this->budget_min),
+            default => 'Up to '.$format($this->budget_max),
+        };
+
+        return trim($range.' '.($this->budget_currency ? strtoupper($this->budget_currency) : ''));
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(UserProxy::modelClass(), 'creator_id');
+    }
+
+    public function assignedUser(): BelongsTo
+    {
+        return $this->belongsTo(UserProxy::modelClass(), 'assigned_user_id');
+    }
+
+    public function activities(): BelongsToMany
+    {
+        return $this->belongsToMany(ActivityProxy::modelClass(), 'job_application_activities');
+    }
+
+    public function developerActivities(): HasMany
+    {
+        return $this->hasMany(DeveloperJobActivity::class, 'job_application_id');
+    }
+
+    public function followUps(): HasMany
+    {
+        return $this->hasMany(JobApplicationFollowUp::class, 'job_application_id')->orderBy('attempt_number');
+    }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(JobApplicationNotification::class, 'job_application_id');
+    }
+}

@@ -291,6 +291,8 @@ class LeadForwardService
                 'updated_at'   => now(),
             ]);
 
+            app(\App\Services\CrmRealtime::class)->lead((int) $lead->id, [$oldOwnerId, $fromUserId, $toUserId]);
+
             return $lead->refresh();
         });
     }

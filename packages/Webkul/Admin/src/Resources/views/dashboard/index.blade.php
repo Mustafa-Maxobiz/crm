@@ -94,6 +94,18 @@
         >
         </script>
 
+        <script type="module">
+            const applyChartTheme = () => {
+                if (!window.Chart) return;
+                const dark = document.documentElement.classList.contains('dark');
+                Chart.defaults.color = dark ? '#cbd5e1' : '#4b5563';
+                Chart.defaults.borderColor = dark ? '#374151' : '#e5e7eb';
+                Object.values(Chart.instances).forEach(chart => chart.update('none'));
+            };
+            applyChartTheme();
+            window.emitter.on('change-theme', applyChartTheme);
+        </script>
+
         <script
             type="text/x-template"
             id="v-dashboard-filters-template"
@@ -145,6 +157,12 @@
                     }
                 },
 
+                mounted() {
+                    this.unsubscribeRealtime = window.crmRealtime?.subscribe(() => this.$emitter.emit('reporting-filter-updated', this.filters));
+                },
+                beforeUnmount() {
+                    this.unsubscribeRealtime?.();
+                },
                 watch: {
                     filters: {
                         handler() {

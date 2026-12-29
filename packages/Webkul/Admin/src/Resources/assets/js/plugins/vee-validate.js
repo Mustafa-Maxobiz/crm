@@ -140,6 +140,8 @@ export default {
          * Usage: rules="required|after_datetime:@schedule_from"
          * The @ prefix re-validates when the target field changes.
          */
+        defineRule("zoned_datetime", value => !value || window.crmScheduling?.isCanonicalSchedule(value) || "Select a valid date and time.");
+
         defineRule("after_datetime", (value, [otherValue]) => {
             if (
                 value === null
@@ -150,6 +152,10 @@ export default {
                 || otherValue === ""
             ) {
                 return true;
+            }
+
+            if (window.crmScheduling?.isCanonicalSchedule(value) && window.crmScheduling?.isCanonicalSchedule(otherValue)) {
+                return value > otherValue;
             }
 
             const toTime = new Date(value).getTime();

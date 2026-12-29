@@ -13,6 +13,9 @@
     $autoNextPreview = $followupScheduleService->calculateNext($lead);
     $autoNextDual = $usStateTimezoneService->formatDual($autoNextPreview, $prospectTimezone);
     $autoPhaseLabel = $followupScheduleService->describeNextPhase($lead);
+    $archiveLimits = $followupScheduleService->effectiveArchiveLimits($lead);
+    $inheritedArchiveAttempts = $followupScheduleService->archiveAfterAttempts();
+    $inheritedArchiveDays = $followupScheduleService->archiveAfterDays();
 @endphp
 
 <div class="flex w-full flex-col gap-4 border-b border-gray-200 p-4 dark:border-gray-800">
@@ -65,6 +68,49 @@
                         <p class="mt-2 font-medium text-red-600 dark:text-red-400">
                             {{ $autoPhaseLabel }}
                         </p>
+                    @endif
+                </div>
+
+                <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-800">
+                    <div class="mb-3 flex items-start justify-between gap-3">
+                        <div>
+                            <h5 class="font-semibold text-gray-800 dark:text-white">@lang('admin::app.leads.view.followup.archive-settings-title')</h5>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">@lang('admin::app.leads.view.followup.archive-settings-description')</p>
+                        </div>
+                        <span class="rounded-full px-2 py-1 text-xs font-medium {{ $archiveLimits['custom'] ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300' }}">
+                            {{ $archiveLimits['custom'] ? __('admin::app.leads.view.followup.custom-limits') : __('admin::app.leads.view.followup.default-limits') }}
+                        </span>
+                    </div>
+
+                    <div class="mb-4 grid grid-cols-2 gap-3 text-sm">
+                        <p>@lang('admin::app.leads.view.followup.archive-attempts-inherited'): <strong>{{ $inheritedArchiveAttempts }}</strong><br>@lang('admin::app.leads.view.followup.archive-attempts-effective'): <strong>{{ $archiveLimits['attempts'] }}</strong></p>
+                        <p>@lang('admin::app.leads.view.followup.archive-days-inherited'): <strong>{{ $inheritedArchiveDays }}</strong><br>@lang('admin::app.leads.view.followup.archive-days-effective'): <strong>{{ $archiveLimits['days'] }}</strong></p>
+                    </div>
+
+                    @if (! $readOnlyForCurrentUser && bouncer()->hasPermission(lead_permission('edit')))
+                        <form method="POST" action="{{ lead_route('followup.archive_settings', $lead->id) }}" class="flex flex-col gap-3 border-t border-gray-200 pt-4 dark:border-gray-800">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="enable_custom_archive_settings" value="0">
+                            <label class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                                <input type="checkbox" name="enable_custom_archive_settings" value="1" @checked($archiveLimits['custom'])>
+                                @lang('admin::app.leads.view.followup.enable-custom-archive-settings')
+                            </label>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <label class="text-sm text-gray-700 dark:text-gray-300">
+                                    @lang('admin::app.leads.view.followup.archive-after-attempts')
+                                    <input class="mt-1 w-full rounded border-gray-300 dark:border-gray-700 dark:bg-gray-900" type="number" min="1" max="1000" name="archive_after_attempts_override" value="{{ $lead->archive_after_attempts_override }}" placeholder="{{ $inheritedArchiveAttempts }}">
+                                </label>
+                                <label class="text-sm text-gray-700 dark:text-gray-300">
+                                    @lang('admin::app.leads.view.followup.archive-after-days')
+                                    <input class="mt-1 w-full rounded border-gray-300 dark:border-gray-700 dark:bg-gray-900" type="number" min="1" max="3650" name="archive_after_days_override" value="{{ $lead->archive_after_days_override }}" placeholder="{{ $inheritedArchiveDays }}">
+                                </label>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="primary-button" type="submit">@lang('admin::app.leads.view.followup.save-archive-settings')</button>
+                                <button class="secondary-button" type="submit" name="reset_to_defaults" value="1" formnovalidate>@lang('admin::app.leads.view.followup.reset-archive-settings')</button>
+                            </div>
+                        </form>
                     @endif
                 </div>
 
@@ -239,18 +285,19 @@
                 >
                     <label
                         class="text-sm font-medium text-gray-800 dark:text-white"
-                        for="next-followup-date-{{ $lead->id }}"
+                        for="next-followup-date-{{ $lead->id }}-wall"
                     >
                         Next follow-up date/time
                     </label>
 
-                    <input
-                        id="next-followup-date-{{ $lead->id }}"
-                        form="followup-complete-form-{{ $lead->id }}"
-                        type="datetime-local"
-                        name="next_followup_date"
-                        class="w-full rounded border border-gray-200 px-2.5 py-2 text-sm font-normal text-gray-800 transition-all hover:border-gray-400 focus:border-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
-                    />
+                    <v-schedule-zone prospect-zone="{{ $prospectTimezone }}">
+                        <v-zoned-datetime
+                            id="next-followup-date-{{ $lead->id }}"
+                            form="followup-complete-form-{{ $lead->id }}"
+                            name="next_followup_date"
+                            label="Next follow-up date and time"
+                        ></v-zoned-datetime>
+                    </v-schedule-zone>
                 </div>
             </div>
 
@@ -268,7 +315,7 @@
                     form="followup-complete-form-{{ $lead->id }}"
                     class="secondary-button !px-2.5 !py-1.5 !text-xs"
                     data-followup-submit="{{ $lead->id }}"
-                    onclick="const form = document.getElementById('followup-complete-form-{{ $lead->id }}'); const field = document.getElementById('next-followup-field-{{ $lead->id }}'); const input = document.getElementById('next-followup-date-{{ $lead->id }}'); form.querySelector('[data-followup-schedule-input]').value = '0'; form.querySelector('[data-followup-close-input]').value = '1'; input.required = false; input.value = ''; field.classList.add('hidden'); field.classList.remove('flex');"
+                    onclick="const form = document.getElementById('followup-complete-form-{{ $lead->id }}'); const field = document.getElementById('next-followup-field-{{ $lead->id }}'); const input = document.getElementById('next-followup-date-{{ $lead->id }}'); form.querySelector('[data-followup-schedule-input]').value = '0'; form.querySelector('[data-followup-close-input]').value = '1'; document.getElementById(input.id + '-wall').required = false; document.getElementById(input.id + '-wall').setCustomValidity(''); input.value = ''; input.dispatchEvent(new Event('change', { bubbles: true })); field.classList.add('hidden'); field.classList.remove('flex');"
                 >
                     @lang('admin::app.leads.view.followup.close-followup')
                 </button>
@@ -278,7 +325,7 @@
                     form="followup-complete-form-{{ $lead->id }}"
                     class="secondary-button !px-2.5 !py-1.5 !text-xs"
                     data-followup-submit="{{ $lead->id }}"
-                    onclick="const form = document.getElementById('followup-complete-form-{{ $lead->id }}'); const field = document.getElementById('next-followup-field-{{ $lead->id }}'); const input = document.getElementById('next-followup-date-{{ $lead->id }}'); form.querySelector('[data-followup-schedule-input]').value = '0'; form.querySelector('[data-followup-close-input]').value = '0'; input.required = false; input.value = ''; field.classList.add('hidden'); field.classList.remove('flex');"
+                    onclick="const form = document.getElementById('followup-complete-form-{{ $lead->id }}'); const field = document.getElementById('next-followup-field-{{ $lead->id }}'); const input = document.getElementById('next-followup-date-{{ $lead->id }}'); form.querySelector('[data-followup-schedule-input]').value = '0'; form.querySelector('[data-followup-close-input]').value = '0'; document.getElementById(input.id + '-wall').required = false; document.getElementById(input.id + '-wall').setCustomValidity(''); input.value = ''; input.dispatchEvent(new Event('change', { bubbles: true })); field.classList.add('hidden'); field.classList.remove('flex');"
                 >
                     @lang('admin::app.leads.view.followup.use-auto')
                 </button>
@@ -286,7 +333,7 @@
                 <button
                     type="button"
                     class="primary-button !px-2.5 !py-1.5 !text-xs"
-                    onclick="const form = document.getElementById('followup-complete-form-{{ $lead->id }}'); const field = document.getElementById('next-followup-field-{{ $lead->id }}'); const input = document.getElementById('next-followup-date-{{ $lead->id }}'); form.querySelector('[data-followup-close-input]').value = '0'; if (field.classList.contains('hidden')) { field.classList.remove('hidden'); field.classList.add('flex'); input.required = true; input.focus(); return; } form.querySelector('[data-followup-schedule-input]').value = '1'; form.requestSubmit();"
+                    onclick="const form = document.getElementById('followup-complete-form-{{ $lead->id }}'); const field = document.getElementById('next-followup-field-{{ $lead->id }}'); const input = document.getElementById('next-followup-date-{{ $lead->id }}'); form.querySelector('[data-followup-close-input]').value = '0'; if (field.classList.contains('hidden')) { field.classList.remove('hidden'); field.classList.add('flex'); document.getElementById(input.id + '-wall').required = true; document.getElementById(input.id + '-wall').focus(); return; } if (! document.getElementById(input.id + '-wall').reportValidity() || ! window.crmScheduling.isCanonicalSchedule(input.value)) return; form.querySelector('[data-followup-schedule-input]').value = '1'; form.requestSubmit();"
                 >
                     @lang('admin::app.leads.view.followup.use-manual')
                 </button>

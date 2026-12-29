@@ -26,6 +26,10 @@ class FollowupScheduleController extends Controller
     {
         return view('admin::settings.followup-schedule.index', [
             'enabled'     => $this->followupScheduleService->isEnabled(),
+            'archiveAfterAttempts' => $this->followupScheduleService->archiveAfterAttempts(),
+            'archiveAfterDays' => $this->followupScheduleService->archiveAfterDays(),
+            'reintroductionEnabled' => $this->followupScheduleService->automaticReintroductionEnabled(),
+            'reintroductionAfterDays' => $this->followupScheduleService->reintroductionAfterDays(),
             'units'       => FollowupScheduleService::UNITS,
             'behaviors'   => FollowupRuleService::EXHAUSTION_BEHAVIORS,
             'rules'       => $this->rulesPayload(),
@@ -43,18 +47,28 @@ class FollowupScheduleController extends Controller
     {
         $request->validate([
             'enabled' => ['nullable', 'boolean'],
+            'archive_after_attempts' => ['required', 'integer', 'min:1', 'max:1000'],
+            'archive_after_days' => ['required', 'integer', 'min:1', 'max:3650'],
+            'automatic_reintroduction_enabled' => ['nullable', 'boolean'],
+            'reintroduction_after_days' => ['required', 'integer', 'min:1', 'max:3650'],
         ]);
 
         Event::dispatch('core.configuration.save.before');
 
-        DB::table('core_config')->updateOrInsert(
-            ['code' => self::CONFIG_PREFIX.'enabled'],
-            [
-                'value'      => $request->boolean('enabled') ? '1' : '0',
-                'updated_at' => now(),
-                'created_at' => now(),
-            ]
-        );
+        DB::transaction(function () use ($request): void {
+            foreach ([
+                'enabled' => $request->boolean('enabled') ? '1' : '0',
+                'archive_after_attempts' => (string) $request->integer('archive_after_attempts'),
+                'archive_after_days' => (string) $request->integer('archive_after_days'),
+                'automatic_reintroduction_enabled' => $request->boolean('automatic_reintroduction_enabled') ? '1' : '0',
+                'reintroduction_after_days' => (string) $request->integer('reintroduction_after_days'),
+            ] as $key => $value) {
+                DB::table('core_config')->updateOrInsert(
+                    ['code' => self::CONFIG_PREFIX.$key],
+                    ['value' => $value, 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+        });
 
         Event::dispatch('core.configuration.save.after');
 

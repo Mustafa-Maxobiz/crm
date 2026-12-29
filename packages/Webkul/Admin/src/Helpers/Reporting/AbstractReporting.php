@@ -104,7 +104,7 @@ abstract class AbstractReporting
             $this->setEndDate(request()->date('end'));
         }
 
-        $this->lastStartDate = $this->startDate->clone()->subDays($this->startDate->diffInDays($this->endDate));
+        $this->lastStartDate = $this->startDate->clone()->subDays((int) $this->startDate->diffInDays($this->endDate, true));
     }
 
     /**
@@ -161,7 +161,7 @@ abstract class AbstractReporting
     public function getTimeInterval($startDate, $endDate, $dateColumn, $period)
     {
         if ($period == 'auto') {
-            $totalMonths = $startDate->diffInMonths($endDate) + 1;
+            $totalMonths = (int) $startDate->diffInMonths($endDate, true) + 1;
 
             /**
              * If the difference between the start and end date is more than 5 months
@@ -236,7 +236,7 @@ abstract class AbstractReporting
     {
         $intervals = [];
 
-        $totalMonths = $startDate->diffInMonths($endDate) + 1;
+        $totalMonths = (int) $startDate->diffInMonths($endDate, true) + 1;
 
         /**
          * If the difference between the start and end date is less than 5 months
@@ -281,7 +281,7 @@ abstract class AbstractReporting
 
         $endWeekDay = Carbon::createFromTimeString(core()->xWeekRange($endDate, 1).' 23:59:59');
 
-        $totalWeeks = $startWeekDay->diffInWeeks($endWeekDay);
+        $totalWeeks = (int) $startWeekDay->diffInWeeks($endWeekDay, true);
 
         /**
          * If the difference between the start and end date is less than 6 weeks
@@ -324,7 +324,7 @@ abstract class AbstractReporting
     {
         $intervals = [];
 
-        $totalDays = $startDate->diffInDays($endDate) + 1;
+        $totalDays = (int) $startDate->diffInDays($endDate, true) + 1;
 
         for ($i = 0; $i < $totalDays; $i++) {
             $intervalStartDate = clone $startDate;

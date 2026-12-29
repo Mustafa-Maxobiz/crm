@@ -54,16 +54,9 @@
                             Next Follow-up Date <span class="text-red-500">*</span>
                         </label>
 
-                        <input
-                            type="datetime-local"
-                            v-model="customFollowupDate"
-                            class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-800 outline-none focus:border-brandColor dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                        >
-
-                        @include('admin::leads.components.scheduling-time-preview', [
-                            'value' => 'customFollowupDate',
-                            'label' => 'Next Follow-up Preview',
-                        ])
+                        <v-schedule-zone :prospect-zone="schedulingContext.customer_timezone">
+                            <v-zoned-datetime v-model="customFollowupDate" label="Next follow-up date and time" required></v-zoned-datetime>
+                        </v-schedule-zone>
                     </div>
                 </x-slot>
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 
 <html
-    class="{{ request()->cookie('dark_mode') ? 'dark' : '' }}"
+    class="{{ request()->cookie('dark_mode') === '1' ? 'dark' : '' }}"
     lang="{{ app()->getLocale() }}"
     dir="{{ in_array(app()->getLocale(), ['fa', 'ar']) ? 'rtl' : 'ltr' }}"
 >
@@ -40,6 +40,28 @@
             }}
         "
     >
+
+    <meta name="crm-scheduling-timezone" content="{{ config('app.timezone') }}">
+    @if(auth()->guard('user')->check() && app(\App\Services\CrmRealtime::class)->enabled())
+        @php
+            $localBrowser = in_array(request()->getHost(), ['localhost', '127.0.0.1'], true) && !request()->isSecure();
+            $socketHost = config('crm-realtime.client_host') ?: ($localBrowser ? request()->getHost() : null);
+            $socketScheme = config('crm-realtime.client_scheme') ?: ($localBrowser ? 'http' : 'https');
+            $socketPort = (int) (config('crm-realtime.client_port') ?: ($localBrowser ? config('broadcasting.connections.reverb.options.port') : 443));
+            if (request()->isSecure() && $socketScheme !== 'https') $socketHost = null;
+        @endphp
+        <meta name="crm-realtime" content="{{ json_encode([
+            'enabled' => true,
+            'userId' => (int) auth()->guard('user')->id(),
+            'host' => $socketHost,
+            'port' => $socketPort,
+            'scheme' => $socketScheme,
+            'key' => config('broadcasting.connections.reverb.key'),
+            'authEndpoint' => route('crm.broadcast.auth', [], false),
+            'csrfToken' => csrf_token(),
+        ], JSON_THROW_ON_ERROR) }}">
+    @endif
+
 
     @stack('meta')
 
@@ -115,20 +137,23 @@
             <x-admin::layouts.header />
 
             <div
-                class="group/container sidebar-collapsed flex gap-4"
+                class="group/container crm-admin-layout flex gap-4"
+                :class="sidebarExpanded ? 'sidebar-not-collapsed' : 'sidebar-collapsed'"
+                v-cloak
+                data-admin-sidebar="{{ app(\Webkul\Lead\Services\SourceAccessService::class)->isAdmin() ? 'true' : 'false' }}"
                 ref="appLayout"
             >
                 <!-- Page Sidebar Blade Component -->
                 <x-admin::layouts.sidebar.desktop />
 
-                <div class="flex min-h-[calc(100vh-62px)] max-w-full flex-1 flex-col bg-gray-100 pt-3 transition-all duration-300 dark:bg-gray-950">
+                <div class="admin-layout-main flex min-h-[calc(100vh-62px)] min-w-0 max-w-full flex-1 flex-col bg-gray-100 pt-3 dark:bg-gray-950">
                     <!-- Page Content Blade Component -->
-                    <div class="px-4 pb-6 ltr:lg:pl-[85px] rtl:lg:pr-[85px]">
+                    <div class="admin-layout-content min-w-0 w-full px-4 pb-6">
                         {{ $slot }}
                     </div>
 
                     <!-- Powered By -->
-                    <div class="mt-auto pt-6">
+                    <div class="admin-layout-footer mt-auto pt-6">
                         <div class="border-t bg-white py-5 text-center text-sm font-normal dark:border-gray-800 dark:bg-gray-900 dark:text-white max-md:py-3">
                             @php
                                 $footerLabel = core()->getConfigData('general.settings.footer.label');

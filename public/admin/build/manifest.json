@@ -1,4 +1,18 @@
 {
+  "_pusher-Bh5KQjam.js": {
+    "file": "assets/pusher-Bh5KQjam.js",
+    "name": "pusher",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/Resources/assets/js/app.js"
+    ]
+  },
+  "node_modules/laravel-echo/dist/echo.js": {
+    "file": "assets/echo-kRUumEml.js",
+    "name": "echo",
+    "src": "node_modules/laravel-echo/dist/echo.js",
+    "isDynamicEntry": true
+  },
   "node_modules/vue-cal/dist/drag-and-drop.es.js": {
     "file": "assets/drag-and-drop.es-JkAdgoaa.js",
     "name": "drag-and-drop.es",
@@ -264,7 +278,7 @@
     "isDynamicEntry": true
   },
   "src/Resources/assets/css/app.css": {
-    "file": "assets/app-DZsJRF-z.css",
+    "file": "assets/app-X0hD0J7a.css",
     "src": "src/Resources/assets/css/app.css",
     "isEntry": true
   },
@@ -365,7 +379,7 @@
     "src": "src/Resources/assets/images/logo.svg"
   },
   "src/Resources/assets/js/app.js": {
-    "file": "assets/app-1U7z8yeE.js",
+    "file": "assets/app-VrPoOqU6.js",
     "name": "app",
     "src": "src/Resources/assets/js/app.js",
     "isEntry": true,
@@ -413,7 +427,9 @@
       "node_modules/vue-cal/dist/i18n/vi.es.js",
       "node_modules/vue-cal/dist/i18n/zh-cn.es.js",
       "node_modules/vue-cal/dist/i18n/zh-hk.es.js",
-      "node_modules/vue-cal/dist/drag-and-drop.es.js"
+      "node_modules/vue-cal/dist/drag-and-drop.es.js",
+      "node_modules/laravel-echo/dist/echo.js",
+      "_pusher-Bh5KQjam.js"
     ],
     "css": [
       "assets/app-C2Wq9G4i.css"

@@ -25,7 +25,7 @@ class LeadDataGrid extends DataGrid
      *
      * @var string
      */
-    protected $sortColumn = 'leads.created_at';
+    protected $sortColumn = 'leads.updated_at';
 
     /**
      * Default sort order.
@@ -183,32 +183,8 @@ class LeadDataGrid extends DataGrid
             ->leftJoin('attribute_options as industry_options', 'industry_options.id', '=', 'industry_values.integer_value')
             ->groupBy('leads.id')
             ->whereNull('leads.deleted_at')
+            ->whereNull('leads.archived_at')
             ->where('leads.lead_pipeline_id', $this->pipeline->id);
-
-        // Warm Lead first, then Cold Lead / Cold Call, then newest.
-        $coldCallSourceId = DB::table('lead_sources')->where('name', 'Cold Call')->value('id');
-
-        $queryBuilder->orderByRaw(
-            'CASE
-                WHEN EXISTS (
-                    SELECT 1
-                    FROM lead_tags
-                    INNER JOIN tags ON tags.id = lead_tags.tag_id
-                    WHERE lead_tags.lead_id = leads.id
-                      AND tags.name = ?
-                ) THEN 0
-                WHEN EXISTS (
-                    SELECT 1
-                    FROM lead_tags
-                    INNER JOIN tags ON tags.id = lead_tags.tag_id
-                    WHERE lead_tags.lead_id = leads.id
-                      AND tags.name = ?
-                ) THEN 1
-                WHEN leads.lead_source_id IS NULL OR leads.lead_source_id = ? THEN 1
-                ELSE 0
-            END ASC',
-            ['Warm Lead', 'Cold Lead', $coldCallSourceId ?: 0]
-        );
 
         $sourceAccessService = app(\Webkul\Lead\Services\SourceAccessService::class);
 
@@ -367,8 +343,50 @@ class LeadDataGrid extends DataGrid
     }
 
     /**
-     * Prepare columns.
+     * Apply recency by default, while preserving explicit user-selected sorts.
      */
+    protected function processRequestedSorting($requestedSort)
+    {
+        if (empty($requestedSort['column'])) {
+            $this->queryBuilder->orderByRaw(\Webkul\Lead\Services\RecordRecency::sales().' DESC');
+            $this->applyWarmLeadSortPriority();
+
+            return $this->queryBuilder->orderByDesc('leads.id');
+        }
+
+        $this->applyWarmLeadSortPriority();
+
+        return parent::processRequestedSorting($requestedSort)->orderByDesc('leads.id');
+    }
+
+    private function applyWarmLeadSortPriority(): void
+    {
+        // Keep warm/cold priority for explicit sorting and recency ties.
+        $coldCallSourceId = DB::table('lead_sources')->where('name', 'Cold Call')->value('id');
+
+        $this->queryBuilder->orderByRaw(
+            'CASE
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM lead_tags
+                    INNER JOIN tags ON tags.id = lead_tags.tag_id
+                    WHERE lead_tags.lead_id = leads.id
+                      AND tags.name = ?
+                ) THEN 0
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM lead_tags
+                    INNER JOIN tags ON tags.id = lead_tags.tag_id
+                    WHERE lead_tags.lead_id = leads.id
+                      AND tags.name = ?
+                ) THEN 1
+                WHEN leads.lead_source_id IS NULL OR leads.lead_source_id = ? THEN 1
+                ELSE 0
+            END ASC',
+            ['Warm Lead', 'Cold Lead', $coldCallSourceId ?: 0]
+        );
+    }
+
     public function prepareColumns(): void
     {
         $this->addColumn([

@@ -373,7 +373,7 @@
 
                         this.$axios.post(
                             isUpdating
-                            ? `{{ route('admin.settings.marketing.events.update', '') }}/${paramas.id}`
+                            ? `{{ route('admin.settings.marketing.events.update', '__RECORD_ID__') }}`.replace('__RECORD_ID__', encodeURIComponent(paramas.id))
                             : '{{ route('admin.settings.marketing.events.store') }}', 
                             paramas
                         )

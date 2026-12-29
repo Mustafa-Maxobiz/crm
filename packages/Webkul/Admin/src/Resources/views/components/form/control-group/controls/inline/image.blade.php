@@ -73,7 +73,7 @@
                         class="flex items-center justify-center bg-green-100 p-1 hover:bg-green-200 ltr:rounded-l-md rtl:rounded-r-md"
                         @click="save"
                     >
-                        <i class="icon-tick text-md cursor-pointer font-bold text-green-600 dark:!text-green-600" />
+                        <i class="icon-tick text-md cursor-pointer font-bold text-green-600 dark:!text-green-300" />
                     </button>
                 
                     <button
@@ -81,7 +81,7 @@
                         class="flex items-center justify-center bg-red-100 p-1 hover:bg-red-200 ltr:rounded-r-md rtl:rounded-l-md"
                         @click="cancel"
                     >
-                        <i class="icon-cross-large text-md cursor-pointer font-bold text-red-600 dark:!text-red-600" />
+                        <i class="icon-cross-large text-md cursor-pointer font-bold text-red-600 dark:!text-red-300" />
                     </button>
                 </div>
 

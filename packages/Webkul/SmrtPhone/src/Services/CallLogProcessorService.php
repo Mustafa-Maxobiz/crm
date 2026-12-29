@@ -498,7 +498,7 @@ class CallLogProcessorService
             return null;
         }
 
-        return $startedAt->diffInSeconds($completedAt);
+        return (int) $startedAt->diffInSeconds($completedAt, true);
     }
 
     protected function normalizePhoneNumber(?string $number): string
@@ -605,6 +605,7 @@ class CallLogProcessorService
 
             if ($callLog->lead_id) {
                 $activity->leads()->syncWithoutDetaching([$callLog->lead_id]);
+                app(\App\Services\CrmRealtime::class)->lead((int) $callLog->lead_id);
             }
 
             if ($callLog->person_id) {

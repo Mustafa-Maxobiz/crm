@@ -165,6 +165,24 @@
         </v-field>
         @break
 
+    @case('zoned-datetime')
+        <v-field
+            v-slot="{ value, errors, handleChange, handleBlur }"
+            {{ $attributes->only(['name', ':name', 'value', ':value', 'v-model', 'rules', ':rules', 'label', ':label'])->merge(['rules' => 'zoned_datetime']) }}
+            name="{{ $name }}"
+        >
+            <v-zoned-datetime
+                :model-value="value || ''"
+                name="{{ $name }}"
+                :invalid="errors.length > 0"
+                @update:model-value="handleChange"
+                @blur="handleBlur"
+                {{ $attributes->except(['name', ':name', 'value', ':value', 'v-model', 'rules', ':rules']) }}
+            ></v-zoned-datetime>
+        </v-field>
+
+        @break
+
     @case('select')
         <v-field
             v-slot="{ field, errors }"

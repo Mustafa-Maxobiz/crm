@@ -37,6 +37,47 @@
                     Automatic Follow-up Enabled
                 </label>
 
+                <div class="flex flex-col gap-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <label for="archive-after-attempts">{{ trans('admin::app.settings.followup-schedule.index.archive-after-attempts') }}</label>
+                    <input
+                        id="archive-after-attempts"
+                        type="number"
+                        name="archive_after_attempts"
+                        min="1"
+                        max="1000"
+                        required
+                        value="{{ $archiveAfterAttempts }}"
+                        class="w-24 rounded border border-gray-300 px-2 py-1 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                    >
+                    <span class="text-xs font-normal text-gray-500 dark:text-gray-400">{{ trans('admin::app.settings.followup-schedule.index.archive-after-attempts-help') }}</span>
+                </div>
+
+                <div class="flex flex-col gap-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <label for="archive-after-days">{{ trans('admin::app.settings.followup-schedule.index.archive-after-days') }}</label>
+                    <input
+                        id="archive-after-days"
+                        type="number"
+                        name="archive_after_days"
+                        min="1"
+                        max="3650"
+                        required
+                        value="{{ $archiveAfterDays }}"
+                        class="w-24 rounded border border-gray-300 px-2 py-1 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                    >
+                    <span class="text-xs font-normal text-gray-500 dark:text-gray-400">{{ trans('admin::app.settings.followup-schedule.index.archive-after-days-help') }}</span>
+                </div>
+
+                <input type="hidden" name="automatic_reintroduction_enabled" value="0">
+                <div class="flex flex-col gap-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <label class="flex items-center gap-2" for="automatic-reintroduction-enabled">
+                        <input id="automatic-reintroduction-enabled" type="checkbox" name="automatic_reintroduction_enabled" value="1" @checked($reintroductionEnabled) class="rounded border-gray-300 text-brandColor focus:ring-brandColor">
+                        {{ trans('admin::app.settings.followup-schedule.index.automatic-reintroduction-enabled') }}
+                    </label>
+                    <label for="reintroduction-after-days">{{ trans('admin::app.settings.followup-schedule.index.reintroduction-after-days') }}</label>
+                    <input id="reintroduction-after-days" type="number" name="reintroduction_after_days" min="1" max="3650" required value="{{ $reintroductionAfterDays }}" class="w-24 rounded border border-gray-300 px-2 py-1 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <span class="text-xs font-normal text-gray-500 dark:text-gray-400">{{ trans('admin::app.settings.followup-schedule.index.reintroduction-after-days-help') }}</span>
+                </div>
+
                 <button type="submit" class="secondary-button">
                     Save
                 </button>

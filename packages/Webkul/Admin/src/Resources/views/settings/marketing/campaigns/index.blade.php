@@ -487,7 +487,7 @@
 
                         this.$axios.post(
                             isUpdating
-                            ? `{{ route('admin.settings.marketing.campaigns.update', '') }}/${paramas.id}`
+                            ? `{{ route('admin.settings.marketing.campaigns.update', '__RECORD_ID__') }}`.replace('__RECORD_ID__', encodeURIComponent(paramas.id))
                             : '{{ route('admin.settings.marketing.campaigns.store') }}',
                             campaignForm,
                         )
@@ -510,7 +510,7 @@
                      * @param {Object} record
                      */
                     edit(record) {
-                        this.$axios.get(`{{ route('admin.settings.marketing.campaigns.edit', '') }}/${record.id}`)
+                        this.$axios.get(`{{ route('admin.settings.marketing.campaigns.edit', '__RECORD_ID__') }}`.replace('__RECORD_ID__', encodeURIComponent(record.id)))
                             .then(response => {
                                 this.campaign = response.data.data;
 

@@ -146,6 +146,7 @@ class SendFollowupReminders extends Command
         $activity = $this->activityRepository->orderBy('id', 'desc')->first();
         if ($activity) {
             $activity->leads()->attach($lead->id);
+            app(\App\Services\CrmRealtime::class)->lead((int) $lead->id);
         }
 
         // Log the reminder

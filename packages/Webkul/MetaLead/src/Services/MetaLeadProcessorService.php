@@ -154,7 +154,7 @@ class MetaLeadProcessorService
     protected function createPendingMetaLead(string $leadgenId, ?array $webhookValue = null): MetaLead
     {
         $receivedAt = ! empty($webhookValue['created_time'])
-            ? Carbon::createFromTimestamp((int) $webhookValue['created_time'])
+            ? Carbon::createFromTimestamp((int) $webhookValue['created_time'], date_default_timezone_get())
             : now();
 
         $isTestWebhook = $leadgenId === '444444444444';

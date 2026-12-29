@@ -31,7 +31,7 @@
 
     <x-admin::form.control-group class="mb-2.5 w-full">
         <x-admin::form.control-group.label
-            for="{{ $attribute->code }}"
+            for="{{ $attribute->code === 'next_followup_date' && $attribute->type === 'datetime' ? $attribute->code.'-wall' : $attribute->code }}"
             :class="$attribute->is_required && ! $isDisabled ? 'required' : ''"
         >
             {{ $attribute->name }}
@@ -41,7 +41,19 @@
             @endif
         </x-admin::form.control-group.label>
 
-        @if (isset($attribute))
+        @if ($attribute->code === 'next_followup_date' && $attribute->type === 'datetime')
+            <v-schedule-zone prospect-zone="{{ app(\Webkul\Lead\Services\UsStateTimezoneService::class)->timezoneFromPerson($entity->person ?? null) }}">
+                <x-admin::form.control-group.control
+                    type="zoned-datetime"
+                    :id="$attribute->code"
+                    :name="$attribute->code"
+                    :value="old($attribute->code) ?? ($value ? \Carbon\Carbon::parse($value)->format('Y-m-d H:i:s') : '')"
+                    :rules="implode('|', array_filter([$validations, 'zoned_datetime']))"
+                    :label="$attribute->name"
+                    :disabled="$isDisabled"
+                />
+            </v-schedule-zone>
+        @elseif (isset($attribute))
             <x-admin::attributes.edit.index
                 :attribute="$attribute"
                 :validations="$validations"

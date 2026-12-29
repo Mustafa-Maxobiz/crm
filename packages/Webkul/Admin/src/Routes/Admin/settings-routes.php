@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Webkul\Admin\Http\Controllers\Settings\AttributeController;
+use Webkul\Admin\Http\Controllers\Settings\ArchivedLeadController;
 use Webkul\Admin\Http\Controllers\Settings\DataTransfer\ImportController;
 use Webkul\Admin\Http\Controllers\Settings\DeletedLeadController;
 use Webkul\Admin\Http\Controllers\Settings\EmailTemplateController;
@@ -111,6 +112,12 @@ Route::prefix('settings')->group(function () {
         Route::post('{id}/restore', 'restore')->name('admin.settings.deleted_leads.restore');
 
         Route::delete('{id}/permanent-delete', 'permanentDelete')->name('admin.settings.deleted_leads.permanent_delete');
+    });
+
+    Route::controller(ArchivedLeadController::class)->prefix('archived-leads')->group(function () {
+        Route::get('', 'index')->name('admin.settings.archived_leads.index');
+
+        Route::post('{id}/restore', 'restore')->name('admin.settings.archived_leads.restore');
     });
 
     /**

@@ -20,6 +20,8 @@ class MenuItem
         private string $icon,
         private string $info,
         private Collection $children,
+        private bool $exact = false,
+        private array $activeRoutes = [],
     ) {}
 
     /**
@@ -183,7 +185,10 @@ class MenuItem
      */
     public function isActive(): bool
     {
-        if (request()->fullUrlIs($this->getUrl().'*')) {
+        if (
+            ($this->exact ? request()->routeIs($this->getRoute()) : request()->fullUrlIs($this->getUrl().'*'))
+            || ($this->activeRoutes !== [] && request()->routeIs(...$this->activeRoutes))
+        ) {
             return true;
         }
 
