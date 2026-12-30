@@ -159,16 +159,20 @@ class MetaLeadProcessorService
 
         $isTestWebhook = $leadgenId === '444444444444';
 
-        return $this->metaLeadRepository->create([
+        $metaLead = $this->metaLeadRepository->create([
             'leadgen_id'    => $leadgenId,
             'full_name'     => $isTestWebhook ? 'Meta Test Webhook (sample)' : 'Lead pending — fetch failed',
             'status'        => MetaLead::STATUS_NEW,
             'received_at'   => $receivedAt,
             'raw_payload'   => [
-                'webhook'           => $webhookValue,
-                'graph_fetch_failed'=> true,
+                'webhook'            => $webhookValue,
+                'graph_fetch_failed' => true,
             ],
-        ])->tap(fn (MetaLead $metaLead) => $this->assignDefaultUsers($metaLead));
+        ]);
+
+        $this->assignDefaultUsers($metaLead);
+
+        return $metaLead;
     }
 
     protected function assignDefaultUsers(MetaLead $metaLead): void
