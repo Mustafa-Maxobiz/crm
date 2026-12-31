@@ -2,6 +2,7 @@
 
 namespace Webkul\Lead\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,10 +14,15 @@ class JobApplication extends Model
 {
     public const BUCKETS = ['follow_up', 'interview', 'assessment', 'won', 'lost'];
 
+    public const AUTOMATIC_FOLLOW_UP_INTERVALS = [1 => 3, 2 => 5, 3 => 7];
+
+    // Both persisted attempt counters are unsigned tiny integers.
+    public const MAX_FOLLOW_UP_ATTEMPTS = 255;
+
     protected $table = 'job_applications';
 
     protected $fillable = [
-        'company_name', 'position', 'developer_profile', 'country', 'application_date',
+        'company_name', 'position', 'developer_profile', 'developer_profile_user_id', 'country', 'application_date',
         'budget_min', 'budget_max', 'budget_currency',
         'job_description', 'job_description_url', 'application_url', 'recruiter_name',
         'recruiter_email', 'recruiter_phone', 'bucket', 'follow_up_mode', 'follow_up_attempt', 'next_follow_up_at',
@@ -81,6 +87,20 @@ class JobApplication extends Model
     public function followUps(): HasMany
     {
         return $this->hasMany(JobApplicationFollowUp::class, 'job_application_id')->orderBy('attempt_number');
+    }
+
+    /** Expose only the pending attempt identifier, not its history or notes. */
+    public function scopeWithPendingFollowUpId(Builder $query): Builder
+    {
+        return $query->addSelect([
+            'pending_follow_up_id' => JobApplicationFollowUp::query()
+                ->select('id')
+                ->whereColumn('job_application_id', 'job_applications.id')
+                ->where('status', 'pending')
+                ->whereRaw('job_application_follow_ups.attempt_number = job_applications.follow_up_attempt + 1')
+                ->orderByDesc('id')
+                ->limit(1),
+        ]);
     }
 
     public function notifications(): HasMany

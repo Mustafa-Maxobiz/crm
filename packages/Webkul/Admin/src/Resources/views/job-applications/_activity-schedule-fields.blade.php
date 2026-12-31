@@ -2,12 +2,12 @@
 @if(!$editingActivity || $editingActivity->type === 'interview')
     <div @if(!$editingActivity) v-if="type === 'interview'" @endif class="grid gap-3 md:col-span-2 md:grid-cols-2" data-activity-fields="interview">
         <v-schedule-zone day-first class="md:col-span-2">
-            <div class="grid gap-3 md:grid-cols-2">
-                <div class="grid gap-1 text-sm font-medium">
+            <div class="grid items-start gap-3 md:grid-cols-2">
+                <div class="grid min-w-0 gap-1 text-sm font-medium">
                     Interview start
                     <v-zoned-datetime name="scheduled_start" :model-value="@js($editingActivity ? $editingActivity->scheduled_start?->format('Y-m-d H:i:s') ?? '' : ($createActivityType === 'interview' ? $oldActivityInput('scheduled_start') : ''))" label="Interview start" required></v-zoned-datetime>
                 </div>
-                <div class="grid gap-1 text-sm font-medium">
+                <div class="grid min-w-0 gap-1 text-sm font-medium">
                     Interview end
                     <v-zoned-datetime name="scheduled_end" :model-value="@js($editingActivity ? $editingActivity->scheduled_end?->format('Y-m-d H:i:s') ?? '' : ($createActivityType === 'interview' ? $oldActivityInput('scheduled_end') : ''))" label="Interview end" required></v-zoned-datetime>
                 </div>

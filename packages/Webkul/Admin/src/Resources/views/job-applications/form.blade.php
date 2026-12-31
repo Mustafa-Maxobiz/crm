@@ -40,8 +40,30 @@
                                 <x-admin::form.control-group.error control-name="position" />
                             </x-admin::form.control-group>
                             <x-admin::form.control-group>
-                                <x-admin::form.control-group.label>Developer Profile</x-admin::form.control-group.label>
-                                <x-admin::form.control-group.control type="text" name="developer_profile" :value="old('developer_profile', $application?->developer_profile)" placeholder="e.g. Python / Laravel / Full Stack" />
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <x-admin::form.control-group.label for="job-developer-profile">Developer Profile</x-admin::form.control-group.label>
+                                    @unless($application)
+                                        <a href="{{ route('admin.job_applications.index') }}#default-developer" class="text-xs font-medium text-brandColor hover:underline">Manage default</a>
+                                    @endunless
+                                </div>
+                                @php
+                                    $savedProfile = $application?->developer_profile;
+                                    $preserveSaved = $application && filled($savedProfile) && ! ($preferredDeveloperId ?? null);
+                                    $selectedProfile = old('developer_profile_user_id', $application
+                                        ? ($preferredDeveloperId ?? ($preserveSaved ? 0 : null))
+                                        : ($defaultDeveloperId ?? null));
+                                    $developerNameCounts = $developers->countBy('name');
+                                @endphp
+                                <x-admin::form.control-group.control type="select" id="job-developer-profile" name="developer_profile_user_id" :value="$selectedProfile === null ? '' : (string) $selectedProfile">
+                                    <option value="">Select Developer</option>
+                                    @foreach($developers as $developer)
+                                        <option value="{{ $developer->id }}" @selected((string) $developer->id === (string) $selectedProfile)>{{ $developer->name }}@if($developerNameCounts[$developer->name] > 1) (#{{ $developer->id }})@endif</option>
+                                    @endforeach
+                                    @if($preserveSaved)
+                                        <option value="0" @selected((string) $selectedProfile === '0')>{{ $savedProfile }} (saved profile)</option>
+                                    @endif
+                                </x-admin::form.control-group.control>
+                                <x-admin::form.control-group.error control-name="developer_profile_user_id" />
                                 <x-admin::form.control-group.error control-name="developer_profile" />
                             </x-admin::form.control-group>
                             <x-admin::form.control-group>
@@ -121,11 +143,11 @@
                     </section>
 
                     <section id="job-description" class="flex flex-col gap-4 border-t border-gray-200 pt-5 dark:border-gray-800">
-                        <div class="flex flex-col gap-1"><p class="text-base font-semibold dark:text-white">Job Description & Links</p><p class="text-sm text-gray-600 dark:text-gray-300">Keep the original job posting and application links with the record.</p></div>
+                        <div class="flex flex-col gap-1"><p class="text-base font-semibold dark:text-white">Job Description & Links</p><p class="text-sm text-gray-600 dark:text-gray-300">Required: provide a job description link or paste the job description below. You can also provide both.</p></div>
                         <div class="grid grid-cols-2 gap-x-6 max-md:grid-cols-1">
                             <x-admin::form.control-group>
                                 <x-admin::form.control-group.label>Job Description URL</x-admin::form.control-group.label>
-                                <x-admin::form.control-group.control type="text" name="job_description_url" :value="old('job_description_url', $application?->job_description_url)" placeholder="https://..." />
+                                <x-admin::form.control-group.control type="text" name="job_description_url" rules="job_description_required:@job_description" :value="old('job_description_url', $application?->job_description_url)" placeholder="https://..." />
                                 <x-admin::form.control-group.error control-name="job_description_url" />
                             </x-admin::form.control-group>
                             <x-admin::form.control-group>
@@ -136,7 +158,7 @@
                             <div class="col-span-2 max-md:col-span-1">
                                 <x-admin::form.control-group>
                                     <x-admin::form.control-group.label>Job Description</x-admin::form.control-group.label>
-                                    <x-admin::form.control-group.control type="textarea" name="job_description" :value="old('job_description', $application?->job_description)" rows="6" placeholder="Paste the job description here..." />
+                                    <x-admin::form.control-group.control type="textarea" name="job_description" rules="job_description_required:@job_description_url" :value="old('job_description', $application?->job_description)" rows="6" placeholder="Paste the job description here..." />
                                     <x-admin::form.control-group.error control-name="job_description" />
                                 </x-admin::form.control-group>
                             </div>
@@ -245,6 +267,11 @@
     </div>
 </script>
 <script type="module">
+    window.defineRule('job_description_required', (value, [otherValue]) =>
+        Boolean(String(value ?? '').trim() || String(otherValue ?? '').trim())
+        || 'Enter a job description link or job description details.'
+    );
+
     app.component('v-job-country-select', {
         template: '#v-job-country-select-template',
         props: { countries: { type: Array, required: true }, modelValue: { type: String, default: '' } },

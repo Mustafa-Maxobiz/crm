@@ -59,7 +59,7 @@ return [
     ], [
         'key'   => 'job_applications.create',
         'name'  => 'admin::app.acl.create',
-        'route' => ['admin.job_applications.create', 'admin.job_applications.store'],
+        'route' => ['admin.job_applications.create', 'admin.job_applications.store', 'admin.job_applications.default_developer.update'],
         'sort'  => 2,
     ], [
         'key'   => 'job_applications.edit',

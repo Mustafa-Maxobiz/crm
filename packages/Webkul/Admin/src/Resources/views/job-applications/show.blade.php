@@ -60,7 +60,10 @@
                 <section class="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
                         <div><h2 class="font-semibold text-gray-800 dark:text-white">Follow-up Schedule</h2><p class="mt-1 text-xs text-gray-500">Independent LGE Jobs follow-ups. Automatic intervals are 3, 5 and 7 days between attempts.</p></div>
-                        <span class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">{{ ucfirst($application->follow_up_mode ?: 'auto') }} follow-up</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200">{{ ucfirst($application->follow_up_mode ?: 'auto') }} follow-up</span>
+                            <span class="text-sm font-semibold text-gray-800 dark:text-white">Completed attempts: {{ (int) $application->follow_up_attempt }}{{ $application->follow_up_mode !== 'manual' ? ' / '.count(\Webkul\Lead\Models\JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS) : '' }}</span>
+                        </div>
                     </div>
                     <div class="divide-y divide-gray-100 dark:divide-gray-800">
                         @forelse($application->followUps as $followUp)
@@ -71,11 +74,21 @@
                                     @if($followUp->completed_at)<p class="mt-1 text-xs text-gray-500">Completed {{ $followUp->completed_at->format('d/m/Y g:i A') }} by {{ $followUp->completer?->name ?: '--' }}</p>@endif
                                     @if($followUp->notes)<p class="mt-2 whitespace-pre-wrap text-sm text-gray-700 dark:text-gray-300">{{ $followUp->notes }}</p>@endif
                                 </div>
-                                @if(bouncer()->hasPermission('job_applications.edit') && $followUp->status === 'pending')
+                                @if($application->bucket === 'follow_up' && bouncer()->hasPermission('job_applications.edit') && $followUp->status === 'pending' && (int) $followUp->attempt_number === (int) $application->follow_up_attempt + 1)
                                     <form method="POST" action="{{ route('admin.job_applications.follow_ups.complete', [$application->id, $followUp->id]) }}" class="flex min-w-[240px] flex-1 flex-col gap-2">
                                         @csrf
-                                        <textarea name="notes" rows="2" placeholder="Follow-up outcome / notes" class="rounded-md border border-gray-300 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800"></textarea>
-                                        <div class="flex justify-end"><button class="secondary-button">Mark Follow-up Done</button></div>
+                                        <textarea name="notes" rows="2" maxlength="10000" placeholder="Follow-up outcome / notes" class="rounded-md border border-gray-300 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800"></textarea>
+                                        @if($application->follow_up_mode === 'manual' && (int) $followUp->attempt_number < \Webkul\Lead\Models\JobApplication::MAX_FOLLOW_UP_ATTEMPTS)
+                                            <div class="grid gap-1 text-sm font-medium">
+                                                Next follow-up (optional)
+                                                <v-schedule-zone day-first><v-zoned-datetime name="next_follow_up_at" label="Next follow-up date and time"></v-zoned-datetime></v-schedule-zone>
+                                            </div>
+                                        @elseif($application->follow_up_mode !== 'manual' && isset(\Webkul\Lead\Models\JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS[(int) $followUp->attempt_number + 1]))
+                                            <p class="text-xs text-gray-600 dark:text-gray-300">Next follow-up will be scheduled in {{ \Webkul\Lead\Models\JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS[(int) $followUp->attempt_number + 1] }} days.</p>
+                                        @else
+                                            <p class="text-xs text-gray-600 dark:text-gray-300">Final attempt. The application will stay open.</p>
+                                        @endif
+                                        <div class="flex justify-end"><button type="submit" class="secondary-button">Mark Follow-up Done</button></div>
                                     </form>
                                 @endif
                             </article>
@@ -115,6 +128,9 @@
                             @php
                                 $createActivityType = old('type') === 'assessment' && !old('_method') ? 'assessment' : 'interview';
                                 $oldActivityInput = static fn (string $field): string => !old('_method') && in_array(old('type'), ['interview', 'assessment'], true) && is_string(old($field)) ? old($field) : '';
+                                $newActivityDeveloperId = !old('_method') && in_array(old('type'), ['interview', 'assessment'], true)
+                                    ? $oldActivityInput('assigned_developer_id')
+                                    : $preferredDeveloperId;
                             @endphp
                             <v-job-activity-type :initial-type="@js($createActivityType)" v-slot="{ type, select }">
                                 <form method="POST" action="{{ route('admin.job_applications.developer_activities.store', $application->id) }}" class="grid gap-3 md:grid-cols-2" data-job-activity-create>
@@ -135,7 +151,7 @@
                                         <select name="assigned_developer_id" required class="h-10 rounded-md border border-gray-300 px-3 dark:border-gray-700 dark:bg-gray-800">
                                             <option value="">Select developer</option>
                                             @foreach($developers as $developer)
-                                                <option value="{{ $developer->id }}" @selected((int) $oldActivityInput('assigned_developer_id') === $developer->id)>{{ $developer->name }}</option>
+                                                <option value="{{ $developer->id }}" @selected((string) $newActivityDeveloperId === (string) $developer->id)>{{ $developer->name }}</option>
                                             @endforeach
                                         </select>
                                     </label>

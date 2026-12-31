@@ -31,7 +31,7 @@ class JobApplicationService
                 'follow_up_mode' => $followUpMode,
                 'follow_up_attempt' => 0,
             ]);
-            $firstFollowUpAt = $followUpMode === 'manual' ? $manualFollowUpAt : now()->addDays(3);
+            $firstFollowUpAt = $followUpMode === 'manual' ? $manualFollowUpAt : now()->addDays(JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS[1]);
             $this->scheduleFollowUp($application, 1, $firstFollowUpAt, $creatorId);
             $application->save();
             $this->audit($application, 'Job application created', ['bucket' => null], [
@@ -132,7 +132,7 @@ class JobApplicationService
                     ->update(['status' => 'cancelled', 'updated_at' => now()]);
 
                 if ($mode === 'auto') {
-                    $this->scheduleFollowUp($application, 1, now()->addDays(3), $actor->id);
+                    $this->scheduleFollowUp($application, 1, now()->addDays(JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS[1]), $actor->id);
                 } elseif ($mode === 'manual') {
                     $this->scheduleFollowUp($application, 1, $data['next_follow_up_at'], $actor->id);
                 }
@@ -175,10 +175,26 @@ class JobApplicationService
     public function completeFollowUp(JobApplicationFollowUp $followUp, array $data, User $actor): JobApplicationFollowUp
     {
         return DB::transaction(function () use ($followUp, $data, $actor) {
-            $followUp = JobApplicationFollowUp::query()->lockForUpdate()->findOrFail($followUp->id);
-            $application = JobApplication::query()->lockForUpdate()->findOrFail($followUp->job_application_id);
+            // Lock in the same order as bucket transitions and recheck visibility
+            // after acquiring the application lock.
+            $application = $this->applications->query($actor)->lockForUpdate()->findOrFail($followUp->job_application_id);
+            $followUp = $application->followUps()->lockForUpdate()->findOrFail($followUp->id);
 
-            abort_unless($application->bucket === 'follow_up' && $followUp->status === 'pending', 409, 'This follow-up is no longer pending.');
+            abort_unless(
+                $application->bucket === 'follow_up'
+                && $followUp->status === 'pending'
+                && (int) $followUp->attempt_number === (int) $application->follow_up_attempt + 1,
+                409,
+                'This follow-up is no longer pending.'
+            );
+
+            $manualNext = $data['next_follow_up_at'] ?? null;
+            if ($manualNext && $application->follow_up_mode !== 'manual') {
+                throw ValidationException::withMessages(['next_follow_up_at' => 'A custom next date is only available in manual follow-up mode.']);
+            }
+            if ($manualNext && (int) $followUp->attempt_number >= JobApplication::MAX_FOLLOW_UP_ATTEMPTS) {
+                throw ValidationException::withMessages(['next_follow_up_at' => 'The maximum number of follow-up attempts has been reached.']);
+            }
 
             $followUp->status = 'completed';
             $followUp->notes = $data['notes'] ?? null;
@@ -188,11 +204,13 @@ class JobApplicationService
 
             $application->follow_up_attempt = (int) $followUp->attempt_number;
 
-            $intervals = [1 => 3, 2 => 5, 3 => 7];
+            $intervals = JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS;
             $nextAttempt = (int) $followUp->attempt_number + 1;
 
             if ($application->follow_up_mode === 'auto' && isset($intervals[$nextAttempt])) {
                 $this->scheduleFollowUp($application, $nextAttempt, now()->addDays($intervals[$nextAttempt]), $actor->id);
+            } elseif ($application->follow_up_mode === 'manual' && $manualNext) {
+                $this->scheduleFollowUp($application, $nextAttempt, $manualNext, $actor->id);
             } else {
                 $application->next_follow_up_at = null;
             }
@@ -206,7 +224,7 @@ class JobApplicationService
                 'next_follow_up_at' => $application->next_follow_up_at?->toIso8601String(),
             ]);
 
-            return $followUp->fresh(['creator', 'completer']);
+            return $followUp->fresh(['creator', 'completer', 'application' => fn ($query) => $query->withPendingFollowUpId()]);
         });
     }
 
@@ -230,7 +248,7 @@ class JobApplicationService
         return match ($bucket) {
             'follow_up' => [
                 'mode' => $data['follow_up_mode'] ?? 'auto',
-                'first_due_at' => $data['next_follow_up_at'] ?? now()->addDays(3)->toIso8601String(),
+                'first_due_at' => $data['next_follow_up_at'] ?? now()->addDays(JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS[1])->toIso8601String(),
             ],
             'interview', 'assessment' => [
                 'developer_activity_id' => $activity?->id,

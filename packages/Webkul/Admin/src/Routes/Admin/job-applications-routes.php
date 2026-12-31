@@ -10,6 +10,7 @@ Route::prefix('job-applications')->controller(JobApplicationController::class)->
     Route::get('calendar', 'calendar')->name('admin.job_applications.calendar');
     Route::get('', 'index')->name('admin.job_applications.index');
     Route::get('create', 'create')->name('admin.job_applications.create');
+    Route::patch('default-developer', 'updateDefaultDeveloper')->name('admin.job_applications.default_developer.update');
     Route::post('', 'store')->name('admin.job_applications.store');
     Route::get('{id}', 'show')->whereNumber('id')->name('admin.job_applications.show');
     Route::get('{id}/edit', 'edit')->whereNumber('id')->name('admin.job_applications.edit');

@@ -19,6 +19,28 @@
         </div>
         {!! view_render_event('admin.job_applications.index.header.after') !!}
 
+        @if(bouncer()->hasPermission('job_applications.create'))
+            <form id="default-developer" method="POST" action="{{ route('admin.job_applications.default_developer.update') }}" class="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="view_type" value="{{ $viewType }}">
+                <div class="flex min-w-0 flex-col gap-1">
+                    <label for="default-developer-select" class="text-sm font-medium text-gray-800 dark:text-white">My Default Developer Profile</label>
+                    <p class="text-xs text-gray-600 dark:text-gray-300">Preselected for your new applications. You can change it for each application.</p>
+                    <select id="default-developer-select" name="default_developer_id" class="custom-select h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                        <option value="">No default</option>
+                        @foreach($developers as $developer)
+                            <option value="{{ $developer->id }}" @selected((string) old('default_developer_id', $defaultDeveloperId) === (string) $developer->id)>{{ $developer->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('default_developer_id')
+                        <p class="text-xs text-red-600 dark:text-red-300">{{ $message }}</p>
+                    @enderror
+                </div>
+                <button type="submit" class="secondary-button">Save Default</button>
+            </form>
+        @endif
+
         @if($viewType === 'kanban')
             <div class="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -35,6 +57,7 @@
                     :bucket-labels='@json(collect($buckets)->mapWithKeys(fn ($bucket) => [$bucket => str($bucket)->replace("_", " ")->title()]))'
                     :has-more='@json($kanbanHasMore)'
                     transition-url-template="{{ route('admin.job_applications.transition', ['id' => '__APPLICATION_ID__']) }}"
+                    complete-follow-up-url-template="{{ route('admin.job_applications.follow_ups.complete', ['id' => '__APPLICATION_ID__', 'followUpId' => '__FOLLOW_UP_ID__']) }}"
                     :developers='@json($developers)'
                     show-url-template="{{ route('admin.job_applications.show', ['id' => '__APPLICATION_ID__']) }}"
                     create-url="{{ route('admin.job_applications.create') }}"
@@ -78,6 +101,14 @@
                                 <div class="flex items-start justify-between gap-2"><div class="flex min-w-0 items-center gap-1.5"><div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700">@{{ (element.company_name || '?').charAt(0).toUpperCase() }}</div><div class="flex min-w-0 flex-col gap-0.5"><span class="truncate text-xs font-medium text-gray-800 dark:text-white">@{{ element.company_name }}</span><span class="truncate text-[10px] text-gray-500">@{{ element.position }}</span></div></div><span class="shrink-0 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800">@{{ element.assigned_user?.name ? 'Assigned' : 'Unassigned' }}</span></div>
                                 <p class="text-xs font-medium text-gray-800 dark:text-gray-200">@{{ element.position }}</p>
                                 <div class="flex flex-col gap-1"><span class="text-[10px] font-semibold uppercase text-gray-500 dark:text-gray-300">Application</span><div class="flex flex-wrap gap-1"><span class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.developer_profile || 'Profile not set' }}</span><span v-if="element.country" class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.country }}</span><span class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ formatDate(element.application_date) }}</span><span v-if="bucket === 'follow_up' && element.next_follow_up_at" class="rounded-xl px-2 py-1 text-xs font-semibold" :class="isFollowUpOverdue(element) ? 'border border-red-200 bg-red-100 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'">@{{ isFollowUpOverdue(element) ? 'Overdue · ' : 'Next · ' }}@{{ formatDateTime(element.next_follow_up_at) }}</span></div></div>
+                                <div v-if="bucket === 'follow_up'" class="flex flex-col gap-2 rounded-md border border-gray-200 p-2 text-xs dark:border-gray-700" data-job-follow-up-summary>
+                                    <div class="flex flex-wrap items-center justify-between gap-1">
+                                        <span class="font-medium text-gray-700 dark:text-gray-200">Completed attempts</span>
+                                        <span class="font-semibold tabular-nums text-gray-900 dark:text-white">@{{ Number(element.follow_up_attempt || 0) }}<template v-if="element.follow_up_mode !== 'manual'"> / @{{ Object.keys(automaticFollowUpIntervals).length }}</template></span>
+                                    </div>
+                                    <button v-if="canEdit && element.pending_follow_up_id && element.next_follow_up_at" type="button" class="secondary-button justify-center text-xs" @pointerdown.stop @mousedown.stop @click.stop="openFollowUpCompletion(element)" @keydown.stop>Mark Follow-up Done</button>
+                                    <span v-else-if="!element.next_follow_up_at" class="text-gray-600 dark:text-gray-300">No next follow-up scheduled</span>
+                                </div>
                                 <div v-if="['interview', 'assessment'].includes(bucket) && latestActivity(element)" class="rounded-md border p-2 text-xs transition-colors" :class="activityStatusClass(latestActivity(element))">
                                     <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
                                         <span class="font-semibold">@{{ latestActivity(element).title }}</span>
@@ -94,6 +125,34 @@
                 </section>
             </div>
 
+            <div v-if="pendingFollowUpCompletion" class="fixed inset-0 z-[10020] flex items-center justify-center bg-black/50 p-4" @click.self="cancelFollowUpCompletion">
+                <section role="dialog" aria-modal="true" aria-label="Complete Follow-up" class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl dark:bg-gray-900">
+                    <header class="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+                        <h2 class="text-lg font-semibold text-gray-800 dark:text-white">Complete Follow-up</h2>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">@{{ pendingFollowUpCompletion.company_name }} · @{{ pendingFollowUpCompletion.position }}</p>
+                    </header>
+                    <form class="flex flex-col gap-4 p-5" @submit.prevent="saveFollowUpCompletion">
+                        <p class="text-sm font-medium text-gray-800 dark:text-white">Mark attempt @{{ Number(pendingFollowUpCompletion.follow_up_attempt || 0) + 1 }} as done?</p>
+                        <p v-if="pendingFollowUpCompletion.follow_up_mode !== 'manual'" class="text-sm text-gray-600 dark:text-gray-300">
+                            @{{ automaticFollowUpIntervals[Number(pendingFollowUpCompletion.follow_up_attempt || 0) + 2] ? 'The next follow-up will be scheduled automatically in ' + automaticFollowUpIntervals[Number(pendingFollowUpCompletion.follow_up_attempt || 0) + 2] + ' days.' : 'This is the final automatic attempt. The application will stay open.' }}
+                        </p>
+                        <label class="grid gap-1 text-sm font-medium">Follow-up outcome / notes (optional)
+                            <textarea v-model="followUpCompletionForm.notes" rows="3" maxlength="10000" class="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-800"></textarea>
+                        </label>
+                        <div v-if="pendingFollowUpCompletion.follow_up_mode === 'manual' && Number(pendingFollowUpCompletion.follow_up_attempt || 0) + 1 < maxFollowUpAttempts" class="grid gap-2 text-sm text-gray-700 dark:text-gray-200">
+                            <p class="font-medium">Next follow-up (optional)</p>
+                            <v-schedule-zone day-first><v-zoned-datetime v-model="followUpCompletionForm.next_follow_up_at" label="Next follow-up date and time"></v-zoned-datetime></v-schedule-zone>
+                            <p class="text-xs text-gray-600 dark:text-gray-300">Leave blank if you do not want to schedule another follow-up.</p>
+                        </div>
+                        <p v-if="followUpCompletionError" role="alert" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">@{{ followUpCompletionError }}</p>
+                        <footer class="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+                            <button type="button" class="secondary-button" :disabled="savingFollowUpCompletion" @click="cancelFollowUpCompletion">Cancel</button>
+                            <button type="submit" class="primary-button" :disabled="savingFollowUpCompletion">@{{ savingFollowUpCompletion ? 'Completing...' : 'Confirm & Complete' }}</button>
+                        </footer>
+                    </form>
+                </section>
+            </div>
+
             <div v-if="pendingTransition" class="fixed inset-0 z-[10020] flex items-center justify-center bg-black/50 p-4" @click.self="cancelTransition">
                 <section class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl dark:bg-gray-900">
                     <header class="sticky top-0 flex items-center justify-between border-b border-gray-200 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900"><div><h2 class="text-lg font-semibold dark:text-white">Move to @{{ bucketLabels[pendingTransition.bucket] }}</h2><p class="mt-1 text-sm text-gray-500">@{{ pendingTransition.application.company_name }} · @{{ pendingTransition.application.position }}</p></div><button type="button" class="rounded p-2 text-gray-500" @click="cancelTransition">✕</button></header>
@@ -107,8 +166,8 @@
                             <div class="grid gap-3 md:grid-cols-2">
                                 <label class="grid gap-1 text-sm font-medium md:col-span-2">Interview round / title<input v-model="transitionForm.activity_title" required placeholder="Technical Interview — Round 1" class="h-10 rounded-md border px-3 dark:border-gray-700 dark:bg-gray-800"></label>
                                 <label class="grid gap-1 text-sm font-medium md:col-span-2">Assign Developer<select v-model="transitionForm.assigned_developer_id" required class="h-10 rounded-md border px-3 dark:border-gray-700 dark:bg-gray-800"><option value="">Select developer</option><option v-for="developer in developers" :key="developer.id" :value="String(developer.id)">@{{ developer.name }}</option></select></label>
-                                <v-schedule-zone day-first class="md:col-span-2"><div class="grid gap-3 md:grid-cols-2"><div class="grid gap-1 text-sm font-medium">Interview start<v-zoned-datetime v-model="transitionForm.scheduled_start" label="Interview start" required></v-zoned-datetime></div>
-                                <div class="grid gap-1 text-sm font-medium">Interview end<v-zoned-datetime v-model="transitionForm.scheduled_end" label="Interview end" required></v-zoned-datetime></div></div></v-schedule-zone>
+                                <v-schedule-zone day-first class="md:col-span-2"><div class="grid items-start gap-3 md:grid-cols-2"><div class="grid min-w-0 gap-1 text-sm font-medium">Interview start<v-zoned-datetime v-model="transitionForm.scheduled_start" label="Interview start" required></v-zoned-datetime></div>
+                                <div class="grid min-w-0 gap-1 text-sm font-medium">Interview end<v-zoned-datetime v-model="transitionForm.scheduled_end" label="Interview end" required></v-zoned-datetime></div></div></v-schedule-zone>
                                 <label class="grid gap-1 text-sm font-medium">Meeting link<input v-model="transitionForm.meeting_url" type="url" placeholder="https://meet..." class="h-10 rounded-md border px-3 dark:border-gray-700 dark:bg-gray-800"></label>
                                 <label class="grid gap-1 text-sm font-medium">Meeting location<input v-model="transitionForm.meeting_location" placeholder="Online / Office" class="h-10 rounded-md border px-3 dark:border-gray-700 dark:bg-gray-800"></label>
                                 <label class="grid gap-1 text-sm font-medium md:col-span-2">Instructions<textarea v-model="transitionForm.instructions" rows="3" class="rounded-md border px-3 py-2 dark:border-gray-700 dark:bg-gray-800"></textarea></label>
@@ -149,15 +208,19 @@
                 initialBuckets: { type: Object, required: true }, bucketOrder: { type: Array, required: true },
                 bucketLabels: { type: Object, required: true }, hasMore: { type: Object, default: () => ({}) },
                 moveUrlTemplate: { type: String, required: true }, transitionUrlTemplate: { type: String, required: true },
+                completeFollowUpUrlTemplate: { type: String, required: true },
                 showUrlTemplate: { type: String, required: true }, createUrl: { type: String, required: true },
                 developers: { type: Array, default: () => [] }, canEdit: { type: Boolean, default: false }, canCreate: { type: Boolean, default: false },
             },
             data() {
                 return {
+                    automaticFollowUpIntervals: @json(\Webkul\Lead\Models\JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS),
+                    maxFollowUpAttempts: @json(\Webkul\Lead\Models\JobApplication::MAX_FOLLOW_UP_ATTEMPTS),
                     buckets: Object.fromEntries(Object.entries(this.initialBuckets).map(([key, records]) => [key, [...records]])),
                     bucketHasMore: { ...this.hasMore },
                     refreshVersion: 0,
                     pendingTransition: null, transitionForm: {}, savingTransition: false, transitionError: '', isDragging: false, lastDragEndedAt: 0,
+                    pendingFollowUpCompletion: null, followUpCompletionForm: {}, savingFollowUpCompletion: false, followUpCompletionError: '',
                 };
             },
             mounted() {
@@ -185,7 +248,7 @@
                     this._bucketRefreshTimer = setTimeout(() => this.refreshBuckets(), 250);
                 },
                 async refreshBuckets(force = false) {
-                    if (!force && (this.isDragging || this.pendingTransition || this.savingTransition)) return;
+                    if (!force && (this.isDragging || this.pendingTransition || this.savingTransition || this.pendingFollowUpCompletion || this.savingFollowUpCompletion)) return;
                     const version = ++this.refreshVersion;
                     try {
                         const params = Object.fromEntries(new URLSearchParams(window.location.search));
@@ -194,7 +257,7 @@
                             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
                         });
                         // An older response must never undo a newer drag or transition.
-                        if (version !== this.refreshVersion || this.isDragging || this.pendingTransition) return;
+                        if (version !== this.refreshVersion || this.isDragging || this.pendingTransition || this.pendingFollowUpCompletion) return;
                         this.buckets = response.data.buckets;
                         this.bucketHasMore = response.data.has_more;
                     } catch (error) {
@@ -268,9 +331,14 @@
                     this.buckets[bucket].splice(event.added.newIndex ?? (this.buckets[bucket].length - 1), 1);
                     this.buckets[previousBucket].push(application);
                     this.transitionError = '';
+                    const preferredId = application.preferred_developer_id;
+                    const selectedDeveloper = ['interview', 'assessment'].includes(bucket)
+                        && preferredId != null
+                        && this.developers.some(developer => String(developer.id) === String(preferredId))
+                        ? String(preferredId) : '';
                     this.transitionForm = {
                         follow_up_mode: 'auto', activity_title: bucket === 'interview' ? 'Interview Round' : 'Assessment Round',
-                        assigned_developer_id: '', scheduled_start: '', scheduled_end: '', meeting_url: '', meeting_location: '',
+                        assigned_developer_id: selectedDeveloper, scheduled_start: '', scheduled_end: '', meeting_url: '', meeting_location: '',
                         assessment_url: '', deadline: '', instructions: '', next_follow_up_at: '', offer_salary: '', offer_currency: '',
                         offer_date: '', expected_joining_date: '', loss_reason: '', loss_notes: '',
                     };
@@ -282,6 +350,40 @@
                     this.transitionError = '';
                     this.queueBucketRefresh();
                 },
+                openFollowUpCompletion(application) {
+                    if (!this.canEdit || application.bucket !== 'follow_up' || !application.pending_follow_up_id) return;
+                    this.refreshVersion++;
+                    this.pendingFollowUpCompletion = application;
+                    this.followUpCompletionForm = { notes: '', next_follow_up_at: '' };
+                    this.followUpCompletionError = '';
+                },
+                cancelFollowUpCompletion() {
+                    if (this.savingFollowUpCompletion) return;
+                    this.pendingFollowUpCompletion = null;
+                    this.queueBucketRefresh();
+                },
+                async saveFollowUpCompletion() {
+                    if (!this.pendingFollowUpCompletion || this.savingFollowUpCompletion) return;
+                    const application = this.pendingFollowUpCompletion;
+                    this.savingFollowUpCompletion = true;
+                    this.followUpCompletionError = '';
+                    try {
+                        const url = this.completeFollowUpUrlTemplate.replace('__APPLICATION_ID__', application.id).replace('__FOLLOW_UP_ID__', application.pending_follow_up_id);
+                        const response = await this.$axios.post(url, this.followUpCompletionForm, {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                        });
+                        Object.assign(application, response.data.application);
+                        this.buckets.follow_up = [application, ...this.buckets.follow_up.filter(record => record.id !== application.id)];
+                        this.pendingFollowUpCompletion = null;
+                        this.$emitter.emit('add-flash', { type: 'success', message: response.data.message });
+                        await this.refreshBuckets(true);
+                    } catch (error) {
+                        const errors = error.response?.data?.errors;
+                        this.followUpCompletionError = errors ? Object.values(errors).flat().join(' ') : (error.response?.data?.message || 'Could not complete this follow-up. Please try again.');
+                    } finally {
+                        this.savingFollowUpCompletion = false;
+                    }
+                },
                 async saveTransition() {
                     if (!this.pendingTransition || this.savingTransition) return;
                     this.savingTransition = true;
@@ -292,8 +394,7 @@
                             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
                         });
                         const application = this.pendingTransition.application;
-                        application.bucket = response.data.application.bucket;
-                        application.next_follow_up_at = response.data.application.next_follow_up_at;
+                        Object.assign(application, response.data.application);
                         const targetBucket = this.pendingTransition.bucket;
                         // Remove the temporary drag copy, then put the saved card first.
                         for (const bucket of this.bucketOrder) {

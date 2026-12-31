@@ -103,9 +103,31 @@ const fixture=JSON.parse(require('fs').readFileSync(process.env.CRM_REALTIME_FIX
    for(const name of absent) assert.ok(!names.includes(name),'Unexpected submitted field: '+name);
    for(const name of absent) assert.equal(await target.locator('[name="'+name+'"]').count(),0);
  };
+ // A populated time picker must not stretch the adjacent empty one.
+ const checkInterviewAlignment=async(target,stacked=false)=>{
+   const start=target.getByLabel('Interview start',{exact:true});
+   const end=target.getByLabel('Interview end',{exact:true});
+   const originals=[await start.inputValue(),await end.inputValue()];
+   await start.fill(''); await end.fill('');
+   const baseline=[(await start.boundingBox()).height,(await end.boundingBox()).height];
+   for (const [filled,empty] of [[start,end],[end,start]]) {
+     await filled.fill('2027-01-24T14:15');
+     await filled.locator('..').locator('[data-timezone-preview]').waitFor();
+     const [a,b]=await Promise.all([start.boundingBox(),end.boundingBox()]);
+     assert.ok(a && b,'Both interview inputs must be visible');
+     assert.ok(Math.abs(a.height-baseline[0])<=2 && Math.abs(b.height-baseline[1])<=2,'Conversion cards stretched a date input');
+     assert.ok(a.height<=60 && b.height<=60,'Interview inputs must remain compact');
+     if (stacked) assert.ok(b.y>=a.y+a.height,'Mobile interview fields must stack vertically');
+     else assert.ok(Math.abs(a.y-b.y)<=2 && a.x+a.width<=b.x,'Interview start and end must align side by side');
+     await filled.fill('');
+     assert.equal(await empty.inputValue(),'');
+   }
+   await start.fill(originals[0]); await end.fill(originals[1]);
+ };
  assert.equal(await select.inputValue(),'interview');
  await form.locator('[data-activity-fields="interview"]').waitFor();
  await checkFields(form,interviewFields,assessmentFields);
+ await checkInterviewAlignment(form);
  await form.locator('[name="meeting_location"]').fill('Synthetic room');
  await select.selectOption('assessment');
  await form.locator('[data-activity-fields="assessment"]').waitFor();
@@ -153,6 +175,7 @@ const fixture=JSON.parse(require('fs').readFileSync(process.env.CRM_REALTIME_FIX
  const interviewEdit=lge.locator('#job-activity-'+fixture.activity+' [data-job-activity-edit]');
  await interviewEdit.locator('..').locator('summary').click();
  await checkFields(interviewEdit,interviewFields,assessmentFields);
+ await checkInterviewAlignment(interviewEdit);
  await lge.goto('http://127.0.0.1:8877/admin/job-applications/'+fixture.newer,{waitUntil:'load'});
  const assessmentEdit=lge.locator('article').filter({hasText:title}).locator('[data-job-activity-edit]');
  await assessmentEdit.locator('..').locator('summary').click();
@@ -175,8 +198,80 @@ const fixture=JSON.parse(require('fs').readFileSync(process.env.CRM_REALTIME_FIX
  await lge.getByRole('button',{name:'Confirm & Move Application'}).click();
  await lge.locator('[data-job-bucket="won"] .job-application-card').filter({hasText:'Reverb Browser Newer'}).waitFor({timeout:12000});
  await lge.goto('http://127.0.0.1:8877/admin/job-applications/'+fixture.newer,{waitUntil:'load'});
- await lge.getByText('85,000.00 CAD',{exact:true}).waitFor();
+ await lge.locator('dd').filter({hasText:/^85,000\.00 CAD$/}).waitFor();
  console.log('PASS: Won modal restores the optional manual currency field, saves CAD, and displays the entered salary currency.');
+ // Verify the same paired time controls in the pipeline transition modal.
+ await lge.goto('http://127.0.0.1:8877/admin/job-applications?view_type=kanban',{waitUntil:'load'});
+ await lge.locator('[data-job-bucket="won"] .job-application-card').filter({hasText:'Reverb Browser Newer'}).dragTo(lge.locator('[data-job-bucket="interview"] .overflow-y-auto'),{targetPosition:{x:90,y:100}});
+ const interviewModal=lge.locator('section').filter({has:lge.getByRole('heading',{name:'Move to Interview',exact:true})});
+ await interviewModal.getByLabel('Interview start',{exact:true}).waitFor({timeout:10000});
+ await checkInterviewAlignment(interviewModal);
+ await lge.setViewportSize({width:390,height:800});
+ await checkInterviewAlignment(interviewModal,true);
+ await lge.setViewportSize({width:1550,height:1000});
+ await interviewModal.getByRole('button',{name:'Cancel',exact:true}).click();
+ console.log('PASS: interview create, edit and transition date inputs remain aligned with asymmetric conversion cards; modal stacks on mobile.');
+ // Complete automatic job follow-ups directly on pipeline cards, then from the detail page.
+ const followUpTarget=lge.locator('[data-job-bucket="follow_up"] .overflow-y-auto');
+ await lge.locator('[data-job-bucket="won"] .job-application-card').filter({hasText:'Reverb Browser Newer'}).dragTo(followUpTarget,{targetPosition:{x:90,y:100}});
+ await lge.getByRole('heading',{name:'Move to Follow Up',exact:true}).waitFor();
+ await lge.getByRole('button',{name:'Confirm & Move Application'}).click();
+ const followUpCard=lge.locator('[data-job-bucket="follow_up"] .job-application-card').filter({hasText:'Reverb Browser Newer'});
+ const attemptCounter=followUpCard.locator('[data-job-follow-up-summary]');
+ await attemptCounter.getByText('0 / 3',{exact:true}).waitFor();
+ for (const attempt of [1,2]) {
+   await followUpCard.getByRole('button',{name:'Mark Follow-up Done'}).click();
+   const completion=lge.getByRole('dialog',{name:'Complete Follow-up'});
+   await completion.getByText('Mark attempt '+attempt+' as done?',{exact:true}).waitFor();
+   await completion.locator('textarea').fill('Browser follow-up '+attempt);
+   const responsePromise=lge.waitForResponse(r=>r.request().method()==='POST' && /follow-ups.*complete/.test(r.url()));
+   await completion.getByRole('button',{name:'Confirm & Complete'}).click();
+   const response=await responsePromise;
+   assert.equal(response.status(),200);
+   const result=await response.json();
+   assert.equal(result.application.follow_up_attempt,attempt);
+   assert.ok(result.application.pending_follow_up_id);
+   const days=(Date.parse(result.application.next_follow_up_at)-Date.now())/86400000;
+   assert.ok(Math.abs(days-(attempt===1?5:7))<0.02,'Unexpected next follow-up interval');
+   await attemptCounter.getByText(attempt+' / 3',{exact:true}).waitFor();
+   await completion.waitFor({state:'hidden'});
+ }
+ await followUpCard.getByRole('link',{name:'View Application'}).click();
+ await lge.getByText('Completed attempts: 2 / 3',{exact:true}).waitFor();
+ const finalForm=lge.locator('form').filter({has:lge.getByRole('button',{name:'Mark Follow-up Done'})});
+ await finalForm.locator('textarea[name="notes"]').fill('Browser final follow-up');
+ await finalForm.getByRole('button',{name:'Mark Follow-up Done'}).click();
+ await lge.getByText('Completed attempts: 3 / 3',{exact:true}).waitFor();
+ assert.equal(await lge.getByRole('button',{name:'Mark Follow-up Done'}).count(),0);
+ await lge.locator('article[id^="job-follow-up-"]').getByText('Browser final follow-up',{exact:true}).waitFor();
+ await lge.goto('http://127.0.0.1:8877/admin/job-applications?view_type=kanban',{waitUntil:'load'});
+ await followUpCard.getByText('No next follow-up scheduled',{exact:true}).waitFor();
+ assert.equal(await followUpCard.getByRole('button',{name:'Mark Follow-up Done'}).count(),0);
+ console.log('PASS: LGE Jobs follow-up cards complete attempts 1 and 2 with automatic next dates; detail completes attempt 3 without closing the application.');
+ // Manual completion uses the selected next date and retains the accumulated attempt count.
+ const manualCard=lge.locator('.job-application-card').filter({hasText:'Reverb Browser Company'});
+ await manualCard.dragTo(followUpTarget,{targetPosition:{x:90,y:100}});
+ const manualTransition=lge.locator('section').filter({has:lge.getByRole('heading',{name:'Move to Follow Up',exact:true})});
+ await manualTransition.getByLabel('Follow-up method').selectOption('manual');
+ const firstManualDate=new Date(Date.now()+3*86400000).toISOString().slice(0,16);
+ await manualTransition.getByLabel('Next follow-up date and time',{exact:true}).fill(firstManualDate);
+ await manualTransition.getByRole('button',{name:'Confirm & Move Application'}).click();
+ const manualFollowUpCard=lge.locator('[data-job-bucket="follow_up"] .job-application-card').filter({hasText:'Reverb Browser Company'});
+ await manualFollowUpCard.getByRole('button',{name:'Mark Follow-up Done'}).click();
+ const manualCompletion=lge.getByRole('dialog',{name:'Complete Follow-up'});
+ const nextManualDate=new Date(Date.now()+6*86400000).toISOString().slice(0,16);
+ await manualCompletion.getByLabel('Next follow-up date and time',{exact:true}).fill(nextManualDate);
+ await manualCompletion.locator('[data-timezone-preview]').waitFor();
+ const manualResponse=lge.waitForResponse(r=>r.request().method()==='POST' && /follow-ups.*complete/.test(r.url()));
+ await manualCompletion.getByRole('button',{name:'Confirm & Complete'}).click();
+ const manualResult=await manualResponse;
+ assert.equal(manualResult.status(),200);
+ const manualData=await manualResult.json();
+ assert.equal(manualData.application.follow_up_attempt,1);
+ assert.ok(manualData.application.pending_follow_up_id);
+ assert.equal(manualData.application.next_follow_up_at.slice(0,16),nextManualDate);
+ await manualFollowUpCard.locator('[data-job-follow-up-summary]').getByText('1',{exact:true}).waitFor();
+ console.log('PASS: manual job follow-up completion can choose a new time and keep its attempt count.');
  // Verify the actual shared navigation at desktop, short viewport, and mobile widths.
  const adminSidebar=adminDash.locator('[data-desktop-sidebar]');
  assert.equal(await adminSidebar.locator('[data-sidebar-toggle]').count(),0);
