@@ -16,27 +16,11 @@ class MetaLeadAccessService
 
     public function canView(MetaLeadContract $metaLead): bool
     {
-        if ($this->isAdmin()) {
-            return true;
-        }
-
-        $userId = auth()->guard('user')->id();
-
-        if (! $userId) {
-            return false;
-        }
-
-        return $metaLead->users()->where('users.id', $userId)->exists();
+        return (bool) auth()->guard('user')->user();
     }
 
     public function applyVisibilityScope(Builder $query): Builder
     {
-        if ($this->isAdmin()) {
-            return $query;
-        }
-
-        $userId = auth()->guard('user')->id();
-
-        return $query->whereHas('users', fn ($userQuery) => $userQuery->where('users.id', $userId));
+        return $query;
     }
 }

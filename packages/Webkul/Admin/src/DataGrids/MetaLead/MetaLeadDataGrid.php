@@ -39,17 +39,6 @@ class MetaLeadDataGrid extends DataGrid
                 'meta_lead_assignments.assigned_users',
             );
 
-        $user = auth()->guard('user')->user();
-
-        if ($user && $user->role?->permission_type !== 'all') {
-            $queryBuilder->whereExists(function ($query) use ($user) {
-                $query->select(DB::raw(1))
-                    ->from('meta_lead_user')
-                    ->whereColumn('meta_lead_user.meta_lead_id', 'meta_leads.id')
-                    ->where('meta_lead_user.user_id', $user->id);
-            });
-        }
-
         $this->addFilter('id', 'meta_leads.id');
         $this->addFilter('full_name', 'meta_leads.full_name');
         $this->addFilter('phone', 'meta_leads.phone');

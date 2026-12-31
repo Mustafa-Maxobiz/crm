@@ -68,8 +68,6 @@ class MetaLeadProcessorService
         if ($duplicate) {
             $metaLead = $this->metaLeadRepository->create($metaLeadData);
 
-            $this->assignDefaultUsers($metaLead);
-
             Log::info('Meta Lead Ads: duplicate lead flagged.', [
                 'leadgen_id'     => $leadgenId,
                 'duplicate_of'   => $duplicate->id,
@@ -83,8 +81,6 @@ class MetaLeadProcessorService
         $metaLeadData['lead_id'] = $lead?->id;
 
         $metaLead = $this->metaLeadRepository->create($metaLeadData);
-
-        $this->assignDefaultUsers($metaLead);
 
         $this->notificationService->notifyTeam($metaLead->fresh('users'));
 
@@ -138,10 +134,6 @@ class MetaLeadProcessorService
             'person'                 => $person,
         ];
 
-        if ($userId = config('meta_lead.default_user_id')) {
-            $data['user_id'] = $userId;
-        }
-
         Event::dispatch('lead.create.before');
 
         $lead = $this->leadRepository->create($data);
@@ -159,7 +151,7 @@ class MetaLeadProcessorService
 
         $isTestWebhook = $leadgenId === '444444444444';
 
-        $metaLead = $this->metaLeadRepository->create([
+        return $this->metaLeadRepository->create([
             'leadgen_id'    => $leadgenId,
             'full_name'     => $isTestWebhook ? 'Meta Test Webhook (sample)' : 'Lead pending — fetch failed',
             'status'        => MetaLead::STATUS_NEW,
@@ -169,10 +161,6 @@ class MetaLeadProcessorService
                 'graph_fetch_failed' => true,
             ],
         ]);
-
-        $this->assignDefaultUsers($metaLead);
-
-        return $metaLead;
     }
 
     protected function assignDefaultUsers(MetaLead $metaLead): void
