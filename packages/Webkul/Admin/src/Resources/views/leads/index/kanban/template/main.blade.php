@@ -236,6 +236,16 @@
                                             <div class="rounded-xl bg-gray-200 px-2 py-1 text-xs font-medium dark:bg-gray-800 dark:text-white">
                                                 @{{ element.type.name }}
                                             </div>
+
+                                            <div
+                                                v-if="element.next_followup_date"
+                                                class="rounded-xl px-2 py-1 text-xs font-semibold"
+                                                :class="isFollowupOverdue(element)
+                                                    ? 'border border-red-200 bg-red-100 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+                                                    : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'"
+                                            >
+                                                @{{ isFollowupOverdue(element) ? 'Overdue · ' : 'Follow-up · ' }}@{{ formatFollowupDateTime(element.next_followup_date) }}
+                                            </div>
                                         </div>
                                     </div>
 

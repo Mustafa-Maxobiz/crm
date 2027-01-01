@@ -14,7 +14,15 @@ class JobApplicationRepository
     public function query(?UserContract $user = null): Builder
     {
         return $this->accessService->applyVisibility(
-            JobApplication::query()->with(['creator', 'assignedUser']),
+            JobApplication::query()->whereNull('job_applications.archived_at')->with(['creator', 'assignedUser', 'jobSource']),
+            $user,
+        );
+    }
+
+    public function archivedQuery(?UserContract $user = null): Builder
+    {
+        return $this->accessService->applyVisibility(
+            JobApplication::query()->whereNotNull('job_applications.archived_at')->with(['creator', 'assignedUser', 'jobSource']),
             $user,
         );
     }
@@ -38,7 +46,7 @@ class JobApplicationRepository
         foreach (JobApplication::BUCKETS as $bucket) {
             $records = $this->query($user)
                 ->where('bucket', $bucket)
-                ->orderByDesc('application_date')
+                ->orderByRaw(\Webkul\Lead\Services\RecordRecency::jobs().' DESC')
                 ->orderByDesc('id')
                 ->limit($perBucket + 1)
                 ->get();

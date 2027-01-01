@@ -39,7 +39,7 @@ return [
     ], [
         'key'   => 'job_applications_dashboard',
         'name'  => 'admin::app.acl.dashboard',
-        'route' => 'admin.job_applications.dashboard',
+        'route' => ['admin.job_applications.dashboard', 'admin.job_applications.team_performance.index', 'admin.job_applications.team_performance.show'],
         'sort'  => 1,
     ], [
         'key'   => 'job_applications_calendar',
@@ -59,14 +59,14 @@ return [
     ], [
         'key'   => 'job_applications.create',
         'name'  => 'admin::app.acl.create',
-        'route' => ['admin.job_applications.create', 'admin.job_applications.store', 'admin.job_applications.default_developer.update'],
+        'route' => ['admin.job_applications.create', 'admin.job_applications.store', 'admin.job_applications.default_developer.update', 'admin.job_applications.job_sources.store'],
         'sort'  => 2,
     ], [
         'key'   => 'job_applications.edit',
         'name'  => 'admin::app.acl.edit',
         'route' => [
             'admin.job_applications.developer_activities.store', 'admin.job_applications.developer_activities.update',
-            'admin.job_applications.developer_activities.cancel',
+            'admin.job_applications.developer_activities.cancel', 'admin.job_applications.job_sources.store',
         ],
         'sort'  => 3,
     ], [
@@ -885,6 +885,31 @@ return [
         'key'   => 'settings.lead.services_offered.delete',
         'name'  => 'admin::app.acl.delete',
         'route' => 'admin.settings.services_offered.delete',
+        'sort'  => 3,
+    ], [
+        'key'   => 'settings.lead.job_sources',
+        'name'  => 'Job Sources',
+        'route' => 'admin.settings.job_sources.index',
+        'sort'  => 6,
+    ], [
+        'key'   => 'settings.lead.job_sources.create',
+        'name'  => 'admin::app.acl.create',
+        'route' => ['admin.settings.job_sources.store'],
+        'sort'  => 1,
+    ], [
+        'key'   => 'settings.lead.job_sources.edit',
+        'name'  => 'admin::app.acl.edit',
+        'route' => ['admin.settings.job_sources.edit', 'admin.settings.job_sources.update'],
+        'sort'  => 2,
+    ], [
+        'key'   => 'settings.lead.job_sources.approve',
+        'name'  => 'Approve Job Sources',
+        'route' => 'admin.settings.job_sources.toggle_visibility',
+        'sort'  => 4,
+    ], [
+        'key'   => 'settings.lead.job_sources.delete',
+        'name'  => 'admin::app.acl.delete',
+        'route' => 'admin.settings.job_sources.delete',
         'sort'  => 3,
     ], [
         'key'   => 'settings.lead.archived_leads',

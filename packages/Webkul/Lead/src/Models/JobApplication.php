@@ -12,7 +12,7 @@ use Webkul\User\Models\UserProxy;
 
 class JobApplication extends Model
 {
-    public const BUCKETS = ['follow_up', 'interview', 'assessment', 'won', 'lost'];
+    public const BUCKETS = ['new_application', 'follow_up', 'interview', 'assessment', 'won', 'lost'];
 
     public const AUTOMATIC_FOLLOW_UP_INTERVALS = [1 => 3, 2 => 5, 3 => 7];
 
@@ -22,9 +22,10 @@ class JobApplication extends Model
     protected $table = 'job_applications';
 
     protected $fillable = [
+        'job_id', 'external_job_id',
         'company_name', 'position', 'developer_profile', 'developer_profile_user_id', 'country', 'application_date',
         'budget_min', 'budget_max', 'budget_currency',
-        'job_description', 'job_description_url', 'application_url', 'recruiter_name',
+        'job_description', 'job_description_url', 'application_url', 'job_source_id', 'recruiter_name',
         'recruiter_email', 'recruiter_phone', 'bucket', 'follow_up_mode', 'follow_up_attempt', 'next_follow_up_at',
         'offer_salary', 'offer_currency', 'offer_date', 'expected_joining_date', 'loss_reason', 'loss_notes', 'closed_at',
         'remarks', 'creator_id', 'assigned_user_id',
@@ -39,7 +40,22 @@ class JobApplication extends Model
         'offer_date' => 'date',
         'expected_joining_date' => 'date',
         'closed_at' => 'datetime',
+        'archived_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $application) {
+            if ($application->isDirty(['job_id', 'external_job_id'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['external_job_id' => 'The Job ID is permanent and cannot be changed.']);
+            }
+        });
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereNull('job_applications.archived_at');
+    }
 
     public function formattedBudget(): ?string
     {
@@ -62,6 +78,11 @@ class JobApplication extends Model
         };
 
         return trim($range.' '.($this->budget_currency ? strtoupper($this->budget_currency) : ''));
+    }
+
+    public function jobSource(): BelongsTo
+    {
+        return $this->belongsTo(JobSource::class, 'job_source_id');
     }
 
     public function creator(): BelongsTo

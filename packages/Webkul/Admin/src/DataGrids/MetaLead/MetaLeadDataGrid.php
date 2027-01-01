@@ -11,6 +11,7 @@ class MetaLeadDataGrid extends DataGrid
 {
     public function prepareQueryBuilder(): Builder
     {
+        abort_unless(app(\Webkul\MetaLead\Services\MetaLeadAccessService::class)->can('index'), 403);
         $queryBuilder = DB::table('meta_leads')
             ->leftJoin(
                 DB::raw('(
@@ -32,6 +33,7 @@ class MetaLeadDataGrid extends DataGrid
                 'meta_leads.campaign_name',
                 'meta_leads.form_name',
                 'meta_leads.status',
+                'meta_leads.import_status',
                 'meta_leads.is_duplicate',
                 'meta_leads.lead_id',
                 'meta_leads.received_at',
@@ -46,6 +48,7 @@ class MetaLeadDataGrid extends DataGrid
         $this->addFilter('campaign_name', 'meta_leads.campaign_name');
         $this->addFilter('form_name', 'meta_leads.form_name');
         $this->addFilter('status', 'meta_leads.status');
+        $this->addFilter('import_status', 'meta_leads.import_status');
         $this->addFilter('received_at', 'meta_leads.received_at');
 
         return $queryBuilder;
@@ -70,7 +73,7 @@ class MetaLeadDataGrid extends DataGrid
             'filterable' => true,
             'sortable'   => true,
             'closure'    => function ($row) {
-                $name = $row->full_name ?: '—';
+                $name = e($row->full_name ?: '—');
 
                 if ($row->is_duplicate) {
                     return $name.' <span class="rounded bg-yellow-100 px-1.5 py-0.5 text-xs text-yellow-800">Duplicate</span>';
@@ -87,6 +90,7 @@ class MetaLeadDataGrid extends DataGrid
             'searchable' => true,
             'filterable' => true,
             'sortable'   => true,
+            'closure'    => fn ($row) => e($row->phone ?? '—'),
         ]);
 
         $this->addColumn([
@@ -96,6 +100,7 @@ class MetaLeadDataGrid extends DataGrid
             'searchable' => true,
             'filterable' => true,
             'sortable'   => true,
+            'closure'    => fn ($row) => e($row->email ?? '—'),
         ]);
 
         $this->addColumn([
@@ -105,6 +110,7 @@ class MetaLeadDataGrid extends DataGrid
             'searchable' => true,
             'filterable' => true,
             'sortable'   => true,
+            'closure'    => fn ($row) => e($row->campaign_name ?? '—'),
         ]);
 
         $this->addColumn([
@@ -114,6 +120,7 @@ class MetaLeadDataGrid extends DataGrid
             'searchable' => true,
             'filterable' => true,
             'sortable'   => true,
+            'closure'    => fn ($row) => e($row->form_name ?? '—'),
         ]);
 
         $this->addColumn([
@@ -123,7 +130,7 @@ class MetaLeadDataGrid extends DataGrid
             'searchable' => false,
             'filterable' => false,
             'sortable'   => false,
-            'closure'    => fn ($row) => $row->assigned_users ?: '—',
+            'closure'    => fn ($row) => e($row->assigned_users ?: '—'),
         ]);
 
         $this->addColumn([
@@ -139,6 +146,17 @@ class MetaLeadDataGrid extends DataGrid
             ])->values()->all(),
             'sortable'           => true,
             'closure'            => fn ($row) => trans('admin::app.meta-leads.statuses.'.$row->status),
+        ]);
+
+        $this->addColumn([
+            'index' => 'import_status',
+            'label' => 'Import status',
+            'type' => 'string',
+            'filterable' => true,
+            'filterable_type' => 'dropdown',
+            'filterable_options' => collect(MetaLead::IMPORT_STATUSES)->map(fn ($state) => ['label' => ucfirst($state), 'value' => $state])->all(),
+            'sortable' => true,
+            'closure' => fn ($row) => ucfirst($row->import_status),
         ]);
 
         $this->addColumn([

@@ -14,4 +14,6 @@ return [
   ))),
   'notification_emails' => env('META_NOTIFICATION_EMAILS'),
   'lead_source_name'    => 'Meta Ads',
+  'reconcile_enabled'  => env('META_RECONCILE_ENABLED', false),
+  'reconcile_lookback_hours' => env('META_RECONCILE_LOOKBACK_HOURS', 48),
 ];

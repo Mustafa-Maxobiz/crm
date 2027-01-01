@@ -24,6 +24,7 @@ class MetaLeadController extends Controller
 
     public function index(): View|JsonResponse
     {
+        abort_unless($this->accessService->can('index'), 403);
         if (request()->ajax()) {
             return datagrid(MetaLeadDataGrid::class)->process();
         }
@@ -33,6 +34,7 @@ class MetaLeadController extends Controller
 
     public function massUpdate(MassUpdateRequest $request): JsonResponse
     {
+        abort_unless($this->accessService->can('edit'), 403);
         $status = $request->input('value');
 
         if (! in_array($status, MetaLead::STATUSES)) {
@@ -40,12 +42,7 @@ class MetaLeadController extends Controller
         }
 
         foreach ($request->input('indices') as $id) {
-            $metaLead = $this->metaLeadRepository->findOrFail($id);
-
-            if (! $this->accessService->canView($metaLead)) {
-                return response()->json(['message' => 'Unauthorized'], 403);
-            }
-
+            $this->metaLeadRepository->findOrFail($id);
             $this->metaLeadRepository->update(['status' => $status], $id);
         }
 
@@ -81,7 +78,8 @@ class MetaLeadController extends Controller
 
     public function updateStatus(int $id): RedirectResponse
     {
-        $this->authorizeMetaLeadAccess($id);
+        abort_unless($this->accessService->can('edit'), 403);
+        $this->metaLeadRepository->findOrFail($id);
 
         $status = request('status');
 
@@ -106,7 +104,11 @@ class MetaLeadController extends Controller
 
         $this->metaLeadRepository->findOrFail($id);
 
-        $this->metaLeadRepository->syncAssignedUsers($id, request()->input('user_ids', []));
+        $data = request()->validate([
+            'user_ids' => ['sometimes', 'array'],
+            'user_ids.*' => ['integer', 'distinct', \Illuminate\Validation\Rule::exists('users', 'id')->where('status', 1)],
+        ]);
+        $this->metaLeadRepository->syncAssignedUsers($id, $data['user_ids'] ?? []);
 
         session()->flash('success', trans('admin::app.meta-leads.view.assign-users-success'));
 
@@ -115,10 +117,11 @@ class MetaLeadController extends Controller
 
     public function destroy(int $id): JsonResponse|RedirectResponse
     {
-        $this->authorizeMetaLeadAccess($id);
+        abort_unless($this->accessService->can('delete'), 403);
+        $this->metaLeadRepository->findOrFail($id);
 
         try {
-            $this->metaLeadRepository->delete($id);
+            $this->metaLeadRepository->deleteImport($id);
 
             if (request()->ajax()) {
                 return response()->json([
@@ -144,15 +147,11 @@ class MetaLeadController extends Controller
 
     public function massDestroy(MassDestroyRequest $request): JsonResponse
     {
+        abort_unless($this->accessService->can('delete'), 403);
         try {
             foreach ($request->input('indices') as $id) {
-                $metaLead = $this->metaLeadRepository->findOrFail($id);
-
-                if (! $this->accessService->canView($metaLead)) {
-                    return response()->json(['message' => 'Unauthorized'], 403);
-                }
-
-                $this->metaLeadRepository->delete($id);
+                $this->metaLeadRepository->findOrFail($id);
+                $this->metaLeadRepository->deleteImport($id);
             }
 
             return response()->json([

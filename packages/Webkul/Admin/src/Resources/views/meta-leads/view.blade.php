@@ -44,9 +44,9 @@
             </div>
         </div>
 
-        @if (! empty($metaLead->raw_payload['graph_fetch_failed']))
+        @if (in_array($metaLead->import_status, ['pending', 'processing', 'failed'], true))
             <div class="rounded-lg border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-200">
-                @lang('admin::app.meta-leads.view.fetch-failed-notice')
+                {{ $metaLead->import_status === 'failed' ? 'Import requires administrator review.' : 'Lead import is awaiting processing or retry.' }}
             </div>
         @endif
 
@@ -78,6 +78,10 @@
                 </h2>
 
                 <dl class="grid gap-3 text-sm">
+                    <div class="grid grid-cols-3 gap-2">
+                        <dt class="text-gray-500 dark:text-gray-400">Import status</dt>
+                        <dd class="col-span-2 font-medium dark:text-white">{{ ucfirst($metaLead->import_status) }} @if ($metaLead->last_import_error) ({{ str_replace('_', ' ', $metaLead->last_import_error) }}) @endif</dd>
+                    </div>
                     <div class="grid grid-cols-3 gap-2">
                         <dt class="text-gray-500 dark:text-gray-400">@lang('admin::app.meta-leads.index.datagrid.status')</dt>
                         <dd class="col-span-2 dark:text-white">

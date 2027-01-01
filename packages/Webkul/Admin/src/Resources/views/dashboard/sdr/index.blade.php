@@ -26,6 +26,9 @@
                 {{ $dashboardTitle ?? 'SDR Dashboard' }}
             </p>
         </div>
+        @if ($dashboardVariant === 'lge_jobs' && ($showJobTeamPerformance ?? false))
+            <a href="{{ route('admin.job_applications.team_performance.index') }}" class="primary-button">Team Performance</a>
+        @endif
     </div>
 
     {!! view_render_event('admin.dashboard.sdr.index.header.after') !!}

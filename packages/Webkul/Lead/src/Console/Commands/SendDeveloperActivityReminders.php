@@ -22,13 +22,16 @@ class SendDeveloperActivityReminders extends Command
         $queued = 0;
 
         foreach ($windows as $window) {
-            DeveloperJobActivity::query()->with('application')
+            DeveloperJobActivity::query()->whereHas('application', fn ($query) => $query->active())->with('application')
                 ->where('type', $window['type'])
                 ->whereIn('status', ['scheduled', 'in_progress'])
                 ->whereBetween($window['column'], [$window['from'], $window['to']])
                 ->orderBy('id')->chunkById(200, function ($activities) use ($window, &$queued) {
                     foreach ($activities as $activity) {
                         $created = DB::transaction(function () use ($activity, $window) {
+                            if (! \Webkul\Lead\Models\JobApplication::query()->active()->lockForUpdate()->find($activity->job_application_id)) {
+                                return false;
+                            }
                             $locked = DeveloperJobActivity::query()->lockForUpdate()->with('application')->find($activity->id);
                             if (! $locked || $locked->type !== $window['type'] || ! in_array($locked->status, ['scheduled', 'in_progress'], true)
                                 || ! $locked->{$window['column']}?->betweenIncluded($window['from'], $window['to'])) {

@@ -6,6 +6,7 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Webkul\Lead\Console\Commands\BackfillLeadTitles;
 use Webkul\Lead\Console\Commands\CaptureSalesNotifications;
+use Webkul\Lead\Console\Commands\ArchiveExpiredJobApplications;
 use Webkul\Lead\Console\Commands\ArchiveExpiredLeads;
 use Webkul\Lead\Console\Commands\ReintroduceArchivedLeads;
 use Webkul\Lead\Console\Commands\SendFollowupReminders;
@@ -30,6 +31,7 @@ class LeadServiceProvider extends ServiceProvider
                 SendFollowupReminders::class,
                 CaptureSalesNotifications::class,
                 BackfillLeadTitles::class,
+                ArchiveExpiredJobApplications::class,
                 ArchiveExpiredLeads::class,
                 ReintroduceArchivedLeads::class,
                 SendDeveloperActivityReminders::class,

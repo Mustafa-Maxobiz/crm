@@ -20,6 +20,8 @@ class MetaDuplicateChecker
                 ->getModel()
                 ->where('phone', $phone)
                 ->where('is_duplicate', false)
+                ->where('import_status', 'imported')
+                ->whereNotNull('lead_id')
                 ->orderByDesc('id')
                 ->first();
 
@@ -33,6 +35,8 @@ class MetaDuplicateChecker
                 ->getModel()
                 ->where('email', $email)
                 ->where('is_duplicate', false)
+                ->where('import_status', 'imported')
+                ->whereNotNull('lead_id')
                 ->orderByDesc('id')
                 ->first();
 
@@ -44,7 +48,9 @@ class MetaDuplicateChecker
         if ($email) {
             $person = $this->personRepository
                 ->getModel()
-                ->where('emails', 'like', '%'.$email.'%')
+                ->where(function ($query) use ($email) {
+                    $query->whereJsonContains('emails', [['value' => $email]])->orWhereJsonContains('emails', $email);
+                })
                 ->first();
 
             if ($person) {
@@ -52,6 +58,8 @@ class MetaDuplicateChecker
                     ->getModel()
                     ->whereIn('lead_id', $person->leads()->pluck('id'))
                     ->where('is_duplicate', false)
+                    ->where('import_status', 'imported')
+                    ->whereNotNull('lead_id')
                     ->orderByDesc('id')
                     ->first();
 
@@ -64,7 +72,9 @@ class MetaDuplicateChecker
         if ($phone) {
             $person = $this->personRepository
                 ->getModel()
-                ->where('contact_numbers', 'like', '%'.$phone.'%')
+                ->where(function ($query) use ($phone) {
+                    $query->whereJsonContains('contact_numbers', [['value' => $phone]])->orWhereJsonContains('contact_numbers', $phone);
+                })
                 ->first();
 
             if ($person) {
@@ -72,6 +82,8 @@ class MetaDuplicateChecker
                     ->getModel()
                     ->whereHas('lead', fn ($query) => $query->where('person_id', $person->id))
                     ->where('is_duplicate', false)
+                    ->where('import_status', 'imported')
+                    ->whereNotNull('lead_id')
                     ->orderByDesc('id')
                     ->first();
 

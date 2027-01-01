@@ -768,6 +768,38 @@
                     }
                 },
 
+                isFollowupOverdue(lead) {
+                    if (! lead?.next_followup_date) {
+                        return false;
+                    }
+
+                    const due = new Date(String(lead.next_followup_date).replace(' ', 'T'));
+
+                    return ! Number.isNaN(due.getTime()) && due.getTime() < Date.now();
+                },
+
+                formatFollowupDateTime(value) {
+                    if (! value) {
+                        return '--';
+                    }
+
+                    const date = new Date(String(value).replace(' ', 'T'));
+
+                    if (Number.isNaN(date.getTime())) {
+                        return value;
+                    }
+
+                    return date.toLocaleDateString('en-GB', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                    }) + ', ' + date.toLocaleTimeString('en-US', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true,
+                    });
+                },
+
                 handleFollowupModalToggle(state) {
                     if (state.isActive || this.isFollowupSaving) {
                         return;

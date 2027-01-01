@@ -321,6 +321,12 @@ Breadcrumbs::for('settings.services_offered', function (BreadcrumbTrail $trail) 
     $trail->push(trans('admin::app.layouts.services-offered'), route('admin.settings.services_offered.index'));
 });
 
+// Settings > Job Sources
+Breadcrumbs::for('settings.job_sources', function (BreadcrumbTrail $trail) {
+    $trail->parent('settings');
+    $trail->push('Job Sources', route('admin.settings.job_sources.index'));
+});
+
 // Settings > Deleted Leads
 Breadcrumbs::for('settings.deleted_leads', function (BreadcrumbTrail $trail) {
     $trail->parent('settings');

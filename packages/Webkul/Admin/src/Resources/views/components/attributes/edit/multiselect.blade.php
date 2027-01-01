@@ -261,6 +261,7 @@
                 return {
                     availableOptions: [...this.options],
                     selectedIdList: [...this.selectedIds].map(Number),
+                    lastPropSelectedIdsJson: JSON.stringify([...this.selectedIds].map(Number)),
                     searchTerm: '',
                     newOptionName: '',
                     isAddingOther: false,
@@ -351,6 +352,13 @@
 
             watch: {
                 selectedIds(value) {
+                    const serialized = JSON.stringify((value || []).map(Number));
+
+                    if (serialized === this.lastPropSelectedIdsJson) {
+                        return;
+                    }
+
+                    this.lastPropSelectedIdsJson = serialized;
                     this.selectedIdList = [...value].map(Number);
                 },
             },

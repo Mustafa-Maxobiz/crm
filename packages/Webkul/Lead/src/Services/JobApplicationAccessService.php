@@ -80,6 +80,102 @@ class JobApplicationAccessService
         return $role?->permission_type === 'all';
     }
 
+    public function isLgeJobsTeamLead(?UserContract $user = null): bool
+    {
+        $user ??= auth()->guard('user')->user();
+        $role = $user ? $this->activeRoleService->getActiveRole($user) : null;
+
+        return (bool) ($user && $role && $this->isLgeJobsRole($role) && $this->sourceAccessService->isTeamLeadForActiveRole($user));
+    }
+
+    /**
+     * Team performance is a supervisory view, not a new source of record access.
+     * An all-access administrator can review the same LGE Jobs membership.
+     */
+    public function canViewTeamPerformance(?UserContract $user = null): bool
+    {
+        $user ??= auth()->guard('user')->user();
+
+        return (bool) ($user && $user->status && $user->hasPermission('job_applications.view')
+            && $user->hasPermission('job_applications_dashboard')
+            && ($this->isAdministrator($user) || $this->isLgeJobsTeamLead($user)));
+    }
+
+    public function teamPerformanceMemberIds(?UserContract $user = null): array
+    {
+        $user ??= auth()->guard('user')->user();
+        if (! $this->canViewTeamPerformance($user)) {
+            return [];
+        }
+        if (! $this->isAdministrator($user)) {
+            return $this->visibleUserIds($user);
+        }
+
+        $roleIds = Role::query()->get(['id', 'name'])
+            ->filter(fn (Role $role) => $this->isLgeJobsRole($role))->pluck('id');
+        return \Webkul\User\Models\User::query()
+            ->where(function (Builder $query) use ($roleIds) {
+                $query->whereIn('role_id', $roleIds)
+                    ->orWhereIn('id', \Illuminate\Support\Facades\DB::table('user_roles')->whereIn('role_id', $roleIds)->select('user_id'));
+            })->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public const RESPONSIBLE_USER_SQL = 'COALESCE(job_applications.assigned_user_id, job_applications.creator_id)';
+
+    public function applyTeamWorkloadFilter(Builder $query, ?UserContract $user = null): Builder
+    {
+        $user ??= auth()->guard('user')->user();
+        if (! request()->filled('team_scope') && ! request()->filled('team_member_id')) {
+            return $query;
+        }
+
+        abort_unless($this->canViewTeamPerformance($user), 403);
+        $filters = request()->validate([
+            'team_scope' => ['nullable', 'in:all,mine,team'],
+            'team_member_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $members = $this->teamPerformanceMemberIds($user);
+        $scope = $filters['team_scope'] ?? 'all';
+        if ($scope === 'mine') {
+            $query->whereRaw(self::RESPONSIBLE_USER_SQL.' = ?', [(int) $user->id]);
+        } elseif ($scope === 'team') {
+            $query->whereIn(\Illuminate\Support\Facades\DB::raw(self::RESPONSIBLE_USER_SQL), array_diff($members, [(int) $user->id]));
+        }
+        if (filled($filters['team_member_id'] ?? null)) {
+            $member = (int) $filters['team_member_id'];
+            abort_unless(in_array($member, $members, true), 404);
+            $query->whereRaw(self::RESPONSIBLE_USER_SQL.' = ?', [$member]);
+        }
+
+        return $query;
+    }
+
+    public function canManageJobSources(?UserContract $user = null): bool
+    {
+        return $this->canUseJobSourceAction('index', $user);
+    }
+
+    public function canUseJobSourceAction(string $action, ?UserContract $user = null): bool
+    {
+        $user ??= auth()->guard('user')->user();
+        if (! $user || ! $user->status) {
+            return false;
+        }
+
+        $permission = match ($action) {
+            'index' => 'settings.lead.job_sources',
+            'store' => 'settings.lead.job_sources.create',
+            'edit', 'update' => 'settings.lead.job_sources.edit',
+            'delete' => 'settings.lead.job_sources.delete',
+            'toggle_visibility' => 'settings.lead.job_sources.approve',
+            default => null,
+        };
+
+        return $permission !== null && ($this->isAdministrator($user)
+            || (in_array($action, ['index', 'toggle_visibility'], true) && $this->isLgeJobsTeamLead($user))
+            || $user->hasPermission($permission));
+    }
+
     /**
      * Check whether the active role may assign an application to this user.
      * Assignment scope follows the same self/team boundary as record visibility;

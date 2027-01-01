@@ -42,12 +42,12 @@ class CrmRealtimeServiceProvider extends ServiceProvider
         });
         JobApplication::deleting($jobChanged);
 
-        $developerChanged = fn (DeveloperJobActivity $activity) => $sync()->job((int) $activity->job_application_id, [$activity->assigned_developer_id, $activity->getRawOriginal('assigned_developer_id')]);
+        $developerChanged = fn (DeveloperJobActivity $activity) => $sync()->job((int) $activity->job_application_id, [$activity->assigned_developer_id, $activity->getRawOriginal('assigned_developer_id'), $activity->created_by, $activity->completed_by]);
         DeveloperJobActivity::saved(function (DeveloperJobActivity $activity) use ($developerChanged) {
             if ($activity->wasRecentlyCreated || $activity->wasChanged()) $developerChanged($activity);
         });
         DeveloperJobActivity::deleted($developerChanged);
-        $followUpChanged = fn (JobApplicationFollowUp $followup) => $sync()->job((int) $followup->job_application_id);
+        $followUpChanged = fn (JobApplicationFollowUp $followup) => $sync()->job((int) $followup->job_application_id, [$followup->created_by, $followup->completed_by]);
         JobApplicationFollowUp::saved($followUpChanged);
         JobApplicationFollowUp::deleted($followUpChanged);
 

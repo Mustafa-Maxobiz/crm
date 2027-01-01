@@ -7,7 +7,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Webkul\MetaLead\Services\MetaLeadProcessorService;
 
 class ProcessMetaLeadWebhookJob implements ShouldQueue
@@ -24,13 +23,11 @@ class ProcessMetaLeadWebhookJob implements ShouldQueue
 
     public function handle(MetaLeadProcessorService $processor): void
     {
-        try {
-            $processor->process($this->leadgenId, $this->pageId, $this->webhookValue);
-        } catch (\Throwable $exception) {
-            Log::error('Meta Lead Ads: job processing failed.', [
-                'leadgen_id' => $this->leadgenId,
-                'message'    => $exception->getMessage(),
-            ]);
-        }
+        $processor->process($this->leadgenId, $this->pageId, $this->webhookValue);
+    }
+
+    public function backoff(): array
+    {
+        return [60, 120, 300];
     }
 }

@@ -26,7 +26,14 @@ class MetaLead extends Model implements MetaLeadContract
         self::STATUS_LOST,
     ];
 
+    public const IMPORT_STATUSES = ['pending', 'processing', 'imported', 'duplicate', 'failed', 'ignored'];
+
     protected $fillable = [
+        'import_status',
+        'import_attempts',
+        'next_retry_at',
+        'processing_started_at',
+        'last_import_error',
         'leadgen_id',
         'lead_id',
         'full_name',
@@ -42,6 +49,9 @@ class MetaLead extends Model implements MetaLeadContract
     ];
 
     protected $casts = [
+        'import_attempts' => 'integer',
+        'next_retry_at' => 'datetime',
+        'processing_started_at' => 'datetime',
         'is_duplicate' => 'boolean',
         'raw_payload'  => 'array',
         'received_at'  => 'datetime',

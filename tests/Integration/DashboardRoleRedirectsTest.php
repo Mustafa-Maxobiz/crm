@@ -37,7 +37,7 @@ class DashboardRoleRedirectsTest extends IntegrationTestCase
         $userId = $this->makeUser('LGE Jobs Workspace Pages', [$roleId]);
         $developerRoleId = (int) DB::table('roles')->where('name', 'Developer')->value('id');
         $developerId = $this->makeUser('LGE Jobs Workspace Developer', [$developerRoleId]);
-        $application = app(\Webkul\Lead\Services\JobApplicationService::class)->create([
+        $application = JobApplicationFixture::create([
             'company_name' => 'Visible Jobs Workspace Company',
             'position' => 'Platform Engineer',
             'application_date' => now()->toDateString(),
@@ -47,6 +47,7 @@ class DashboardRoleRedirectsTest extends IntegrationTestCase
             'scheduled_start' => now()->addHour(), 'scheduled_end' => now()->addHours(2),
         ], User::query()->findOrFail($userId));
 
+        $application->forceFill(['bucket' => 'follow_up', 'follow_up_mode' => 'auto', 'next_follow_up_at' => now()->addMinutes(45)])->save();
         \Webkul\Lead\Models\JobApplicationFollowUp::query()->create([
             'job_application_id' => $application->id,
             'attempt_number' => 1,

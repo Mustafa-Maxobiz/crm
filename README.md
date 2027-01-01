@@ -135,3 +135,20 @@ Krayin CRM is a fully open-source CRM framework which will always be free under 
 ### Security Vulnerabilities
 
 Please don't disclose security vulnerabilities publicly. If you find any security vulnerability in Krayin CRM then please email us: sales@krayincrm.com.
+
+
+### Meta lead recovery
+
+After applying the Meta import tracking and deletion-tombstone migrations, the Laravel scheduler runs pending-import recovery every 15 minutes. Existing imported leads are not re-created; duplicate events remain linked to their original import. The sales status is separate from the import status. A failed Graph request is retried with backoff; after eight attempts an administrator can explicitly retry a recoverable failed import.
+
+- Inspect recovery candidates: `php artisan meta-leads:reconcile --dry-run`
+- Retry existing eligible imports: `php artisan meta-leads:reconcile`
+- Inspect missed submissions across active Page forms (read-only): `php artisan meta-leads:reconcile --discover --dry-run`
+- Import recent missed submissions: `php artisan meta-leads:reconcile --discover`
+- Retry one exhausted import: `php artisan meta-leads:reconcile --retry-failed=LEADGEN_ID`
+
+Discovery is disabled by default; configure `META_RECONCILE_ENABLED=true` only after checking the dry-run, Page credentials and source/pipeline configuration. The default lookback is 48 hours, bounded to 168 hours; discovery does not import older submissions. Keep Laravel's scheduler and queue worker running. Never paste credentials or response paging URLs into logs or support messages. Rotate any previously exposed Page access tokens, update the server secret configuration, rebuild Laravel's configuration cache and restart queue workers using the normal release procedure.
+
+Job archive eligibility is one calendar month of inactivity while in New Application, with no pending follow-up or scheduled/in-progress developer activity. Preview with `php artisan job-applications:archive-expired --dry-run`. Archive and restore retain application history. Job sources linked to applications must be hidden instead of deleted.
+
+The New Application archive migration refuses rollback when records have New/archived state or nullable follow-up mode. Back up and plan a deliberate data transition before rolling that schema back.

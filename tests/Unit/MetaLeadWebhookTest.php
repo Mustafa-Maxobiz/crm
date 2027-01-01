@@ -41,7 +41,7 @@ it('rejects invalid meta webhook verification token', function () {
 });
 
 it('accepts signed meta webhook payloads', function () {
-    config(['meta_lead.app_secret' => 'super-secret']);
+    config(['meta_lead.app_secret' => 'super-secret', 'meta_lead.page_id' => '42']);
 
     $payload = json_encode([
         'entry' => [
@@ -84,4 +84,25 @@ it('rejects unsigned meta webhook payloads when secret is configured', function 
     $response = $this->controller->handle($request);
 
     expect($response->getStatusCode())->toBe(403);
+});
+
+it('fails closed with missing secrets, and rejects blank verification tokens', function () {
+    config(['meta_lead.app_secret' => null, 'meta_lead.verify_token' => null]);
+    expect($this->controller->handle(Request::create('/webhook', 'POST'))->getStatusCode())->toBe(403)
+        ->and($this->controller->handle(Request::create('/webhook', 'GET', [
+            'hub_mode' => 'subscribe', 'hub_verify_token' => '', 'hub_challenge' => 'challenge',
+        ]))->getStatusCode())->toBe(403);
+});
+
+it('ignores signed event payloads for an unconfigured page', function () {
+    config(['meta_lead.app_secret' => 'super-secret', 'meta_lead.page_id' => '42']);
+    $body = json_encode(['entry' => [['id' => '43', 'changes' => [
+        ['field' => 'leadgen', 'value' => ['leadgen_id' => '123456789', 'page_id' => '43']],
+    ]]]]);
+    $request = Request::create('/webhook', 'POST', [], [], [], [
+        'HTTP_X-Hub-Signature-256' => 'sha256='.hash_hmac('sha256', $body, 'super-secret'),
+        'CONTENT_TYPE' => 'application/json',
+    ], $body);
+    expect($this->controller->handle($request)->getStatusCode())->toBe(200);
+    Queue::assertNothingPushed();
 });

@@ -5,14 +5,20 @@ namespace Webkul\Admin\Http\Controllers\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Webkul\Admin\DataGrids\Settings\ArchivedJobApplicationDataGrid;
 use Webkul\Admin\DataGrids\Settings\ArchivedLeadDataGrid;
 use Webkul\Admin\Http\Controllers\Controller;
+use Webkul\Lead\Models\JobApplication;
 use Webkul\Lead\Models\Lead;
+use Webkul\Lead\Repositories\JobApplicationRepository;
 use Webkul\Lead\Services\SourceAccessService;
 
 class ArchivedLeadController extends Controller
 {
-    public function __construct(protected SourceAccessService $sourceAccessService) {}
+    public function __construct(
+        protected SourceAccessService $sourceAccessService,
+        protected JobApplicationRepository $jobApplications,
+    ) {}
 
     public function index(): View|JsonResponse
     {
@@ -21,7 +27,33 @@ class ArchivedLeadController extends Controller
             return datagrid(ArchivedLeadDataGrid::class)->process();
         }
 
-        return view('admin::settings.archived-leads.index');
+        return view('admin::settings.archived-leads.index', [
+            'activeTab' => request('tab') === 'job_applications' ? 'job_applications' : 'leads',
+        ]);
+    }
+
+    public function jobApplications(): View|JsonResponse
+    {
+        abort_unless(bouncer()->hasPermission('settings.lead.archived_leads'), 403);
+        if (request()->ajax()) {
+            return datagrid(ArchivedJobApplicationDataGrid::class)->process();
+        }
+
+        return view('admin::settings.archived-leads.index', [
+            'activeTab' => 'job_applications',
+        ]);
+    }
+
+    public function restoreJobApplication(int $id): JsonResponse
+    {
+        abort_unless(bouncer()->hasPermission('settings.lead.archived_leads.restore'), 403);
+
+        $user = auth()->guard('user')->user();
+        $restored = app(\Webkul\Lead\Services\JobApplicationService::class)->restoreArchivedApplication($id, $user);
+
+        abort_unless($restored, 404);
+
+        return response()->json(['message' => 'Job application restored from archive successfully.']);
     }
 
     public function restore(int $id): JsonResponse

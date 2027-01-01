@@ -12,6 +12,12 @@
             <div class="flex flex-wrap items-center gap-2">
                 <a href="{{ route('admin.job_applications.index', array_merge(request()->query(), ['view_type' => 'table'])) }}" class="{{ $viewType === 'table' ? 'primary-button' : 'secondary-button' }}">Table View</a>
                 <a href="{{ route('admin.job_applications.index', array_merge(request()->query(), ['view_type' => 'kanban'])) }}" class="{{ $viewType === 'kanban' ? 'primary-button' : 'secondary-button' }}">Pipeline View</a>
+                @if($canViewTeamPerformance ?? false)
+                    <a href="{{ route('admin.job_applications.team_performance.index') }}" class="secondary-button">Team Performance</a>
+                @endif
+                @if($canManageJobSources ?? false)
+                    <a href="{{ route('admin.settings.job_sources.index') }}" class="secondary-button">Manage Job Sources</a>
+                @endif
                 @if(bouncer()->hasPermission('job_applications.create'))
                     <a class="primary-button" href="{{ route('admin.job_applications.create') }}"><span class="icon-add text-base"></span> New Application</a>
                 @endif
@@ -19,34 +25,68 @@
         </div>
         {!! view_render_event('admin.job_applications.index.header.after') !!}
 
-        @if(bouncer()->hasPermission('job_applications.create'))
-            <form id="default-developer" method="POST" action="{{ route('admin.job_applications.default_developer.update') }}" class="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-                @csrf
-                @method('PATCH')
-                <input type="hidden" name="view_type" value="{{ $viewType }}">
-                <div class="flex min-w-0 flex-col gap-1">
-                    <label for="default-developer-select" class="text-sm font-medium text-gray-800 dark:text-white">My Default Developer Profile</label>
-                    <p class="text-xs text-gray-600 dark:text-gray-300">Preselected for your new applications. You can change it for each application.</p>
-                    <select id="default-developer-select" name="default_developer_id" class="custom-select h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <option value="">No default</option>
-                        @foreach($developers as $developer)
-                            <option value="{{ $developer->id }}" @selected((string) old('default_developer_id', $defaultDeveloperId) === (string) $developer->id)>{{ $developer->name }}</option>
-                        @endforeach
-                    </select>
-                    @error('default_developer_id')
-                        <p class="text-xs text-red-600 dark:text-red-300">{{ $message }}</p>
-                    @enderror
-                </div>
-                <button type="submit" class="secondary-button">Save Default</button>
-            </form>
+        @if(($canViewTeamPerformance ?? false) || bouncer()->hasPermission('job_applications.create'))
+            <div class="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                @if($canViewTeamPerformance ?? false)
+                    <form method="GET" action="{{ route('admin.job_applications.index') }}" class="flex flex-wrap items-end gap-3">
+                        <input type="hidden" name="view_type" value="{{ $viewType }}">
+                        @if(request()->filled('search'))<input type="hidden" name="search" value="{{ request('search') }}">@endif
+                        <label class="grid gap-1 text-sm font-medium dark:text-white">
+                            Responsibility
+                            <select name="team_scope" class="custom-select h-10 min-w-48 rounded-md border border-gray-200 bg-white px-3 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="all" @selected(request('team_scope','all') === 'all')>All visible applications</option>
+                                <option value="mine" @selected(request('team_scope') === 'mine')>My applications</option>
+                                <option value="team" @selected(request('team_scope') === 'team')>Team member applications</option>
+                            </select>
+                        </label>
+                        <label class="grid gap-1 text-sm font-medium dark:text-white">
+                            Team Member
+                            <select name="team_member_id" class="custom-select h-10 min-w-48 rounded-md border border-gray-200 bg-white px-3 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="">All members</option>
+                                @foreach($teamPerformanceMembers as $member)
+                                    <option value="{{ $member->id }}" @selected((string) request('team_member_id') === (string) $member->id)>{{ $member->name }}{{ $member->status ? '' : ' (Inactive)' }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <button type="submit" class="primary-button">Apply Filters</button>
+                        <a href="{{ route('admin.job_applications.index', ['view_type' => $viewType]) }}" class="secondary-button">Reset</a>
+                    </form>
+                @endif
+
+                @if(bouncer()->hasPermission('job_applications.create'))
+                    <form id="default-developer" method="POST" action="{{ route('admin.job_applications.default_developer.update') }}" class="flex flex-wrap items-end gap-3">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="view_type" value="{{ $viewType }}">
+                        <div class="flex min-w-0 flex-col gap-1">
+                            <label for="default-developer-select" class="text-sm font-medium text-gray-800 dark:text-white">My Default Developer Profile</label>
+                            <p class="text-xs text-gray-600 dark:text-gray-300">Preselected for your new applications. You can change it for each application.</p>
+                            <select id="default-developer-select" name="default_developer_id" class="custom-select h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="">No default</option>
+                                @foreach($developers as $developer)
+                                    <option value="{{ $developer->id }}" @selected((string) old('default_developer_id', $defaultDeveloperId) === (string) $developer->id)>{{ $developer->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('default_developer_id')
+                                <p class="text-xs text-red-600 dark:text-red-300">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <button type="submit" class="secondary-button">Save Default</button>
+                    </form>
+                @endif
+            </div>
         @endif
 
         @if($viewType === 'kanban')
-            <div class="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+            <div class="min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <form method="GET" action="{{ route('admin.job_applications.index') }}" class="flex min-w-0 flex-1 flex-wrap gap-2">
                         <input type="hidden" name="view_type" value="kanban">
-                        <input name="search" value="{{ request('search') }}" placeholder="Search by company or position..." class="h-10 min-w-[220px] flex-1 rounded-md border border-gray-300 px-3 dark:border-gray-700 dark:bg-gray-800">
+                        @if($canViewTeamPerformance ?? false)
+                            @if(request()->filled('team_scope'))<input type="hidden" name="team_scope" value="{{ request('team_scope') }}">@endif
+                            @if(request()->filled('team_member_id'))<input type="hidden" name="team_member_id" value="{{ request('team_member_id') }}">@endif
+                        @endif
+                        <input name="search" value="{{ request('search') }}" placeholder="Search by Job ID, company or position..." class="h-10 min-w-[220px] flex-1 rounded-md border border-gray-300 px-3 dark:border-gray-700 dark:bg-gray-800">
                         <button class="primary-button">Filter</button>
                     </form>
                 </div>
@@ -76,10 +116,10 @@
 @pushOnce('scripts')
     <script type="text/x-template" id="v-job-applications-pipeline-template">
         <div class="flex w-full min-w-0 flex-col gap-3">
-            <div class="flex w-full min-w-0 gap-2.5 overflow-x-auto pb-3">
-                <section v-for="bucket in bucketOrder" :key="bucket" :data-job-bucket="bucket" class="flex min-w-[275px] flex-[1_0_275px] flex-col gap-1 rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+            <div class="flex w-full min-w-0 gap-2.5 overflow-x-auto pb-3" style="overflow-x: auto;">
+                <section v-for="bucket in bucketOrder" :key="bucket" :data-job-bucket="bucket" class="flex shrink-0 flex-col gap-1 rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" style="flex: 0 0 295px; min-width: 295px; max-width: 295px;">
                     <div class="flex flex-col gap-1 px-2 py-3">
-                        <div class="flex items-center justify-between"><span class="text-xs font-medium dark:text-white">@{{ bucketLabels[bucket] }} (@{{ buckets[bucket].length }}@{{ bucketHasMore[bucket] ? '+' : '' }})</span><a v-if="bucket === 'follow_up' && canCreate" :href="createUrl" class="icon-add rounded p-1 text-lg text-gray-600 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800" title="Create application"></a></div>
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium dark:text-white">@{{ bucketLabels[bucket] }} (@{{ buckets[bucket].length }}@{{ bucketHasMore[bucket] ? '+' : '' }})</span><a v-if="bucket === 'new_application' && canCreate" :href="createUrl" class="icon-add rounded p-1 text-lg text-gray-600 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800" title="Create application"></a></div>
                         <div class="h-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800"><div class="h-1 bg-green-500" style="width:100%"></div></div>
                     </div>
                     <draggable class="flex h-[calc(100vh-317px)] flex-col gap-2 overflow-y-auto p-2" :class="{ 'justify-center': !buckets[bucket].length }" ghost-class="draggable-ghost" handle=".job-application-card" :animation="200" :list="buckets[bucket]" item-key="id" group="job-applications" :disabled="!canEdit" @start="isDragging = true" @end="finishDragging" @change="onBucketChange(bucket, $event)">
@@ -99,8 +139,9 @@
                                 @keydown.space.prevent="openApplication(element, $event)"
                             >
                                 <div class="flex items-start justify-between gap-2"><div class="flex min-w-0 items-center gap-1.5"><div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700">@{{ (element.company_name || '?').charAt(0).toUpperCase() }}</div><div class="flex min-w-0 flex-col gap-0.5"><span class="truncate text-xs font-medium text-gray-800 dark:text-white">@{{ element.company_name }}</span><span class="truncate text-[10px] text-gray-500">@{{ element.position }}</span></div></div><span class="shrink-0 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800">@{{ element.assigned_user?.name ? 'Assigned' : 'Unassigned' }}</span></div>
+                                <p v-if="element.job_id" class="break-all font-mono text-xs font-semibold text-gray-700 dark:text-gray-200">@{{ element.job_id }}</p>
                                 <p class="text-xs font-medium text-gray-800 dark:text-gray-200">@{{ element.position }}</p>
-                                <div class="flex flex-col gap-1"><span class="text-[10px] font-semibold uppercase text-gray-500 dark:text-gray-300">Application</span><div class="flex flex-wrap gap-1"><span class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.developer_profile || 'Profile not set' }}</span><span v-if="element.country" class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.country }}</span><span class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ formatDate(element.application_date) }}</span><span v-if="bucket === 'follow_up' && element.next_follow_up_at" class="rounded-xl px-2 py-1 text-xs font-semibold" :class="isFollowUpOverdue(element) ? 'border border-red-200 bg-red-100 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'">@{{ isFollowUpOverdue(element) ? 'Overdue · ' : 'Next · ' }}@{{ formatDateTime(element.next_follow_up_at) }}</span></div></div>
+                                <div class="flex flex-col gap-1"><span class="text-[10px] font-semibold uppercase text-gray-500 dark:text-gray-300">Application</span><div class="flex flex-wrap gap-1"><span class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.developer_profile || 'Profile not set' }}</span><span v-if="element.country" class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.country }}</span><span v-if="element.job_source?.name" class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ element.job_source.name }}</span><span class="rounded-xl bg-gray-200 px-2 py-1 text-xs dark:bg-gray-700 dark:text-white">@{{ formatDate(element.application_date) }}</span><span v-if="bucket === 'follow_up' && element.next_follow_up_at" class="rounded-xl px-2 py-1 text-xs font-semibold" :class="isFollowUpOverdue(element) ? 'border border-red-200 bg-red-100 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'">@{{ isFollowUpOverdue(element) ? 'Overdue · ' : 'Next · ' }}@{{ formatDateTime(element.next_follow_up_at) }}</span></div></div>
                                 <div v-if="bucket === 'follow_up'" class="flex flex-col gap-2 rounded-md border border-gray-200 p-2 text-xs dark:border-gray-700" data-job-follow-up-summary>
                                     <div class="flex flex-wrap items-center justify-between gap-1">
                                         <span class="font-medium text-gray-700 dark:text-gray-200">Completed attempts</span>
@@ -157,7 +198,10 @@
                 <section class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl dark:bg-gray-900">
                     <header class="sticky top-0 flex items-center justify-between border-b border-gray-200 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900"><div><h2 class="text-lg font-semibold dark:text-white">Move to @{{ bucketLabels[pendingTransition.bucket] }}</h2><p class="mt-1 text-sm text-gray-500">@{{ pendingTransition.application.company_name }} · @{{ pendingTransition.application.position }}</p></div><button type="button" class="rounded p-2 text-gray-500" @click="cancelTransition">✕</button></header>
                     <form class="flex flex-col gap-4 p-5" @submit.prevent="saveTransition">
-                        <template v-if="pendingTransition.bucket === 'follow_up'">
+                        <template v-if="pendingTransition.bucket === 'new_application'">
+                            <div class="rounded-lg bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/30 dark:text-blue-200">Move this application to New Application. Any pending follow-up schedule will be cancelled.</div>
+                        </template>
+                        <template v-else-if="pendingTransition.bucket === 'follow_up'">
                             <div class="rounded-lg bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/30 dark:text-blue-200">Independent LGE Jobs follow-ups: 3 days, then 5 days, then 7 days between attempts. The application is not automatically closed after the third attempt.</div>
                             <label class="grid gap-1 text-sm font-medium">Follow-up method<select v-model="transitionForm.follow_up_mode" class="h-10 rounded-md border px-3 dark:border-gray-700 dark:bg-gray-800"><option value="auto">Automatic — 3, 5, 7 day intervals</option><option value="manual">Manual — choose next date</option></select></label>
                             <div v-if="transitionForm.follow_up_mode === 'manual'" class="grid gap-1 text-sm font-medium">Next follow-up date and time<v-schedule-zone day-first><v-zoned-datetime v-model="transitionForm.next_follow_up_at" label="Next follow-up date and time" required></v-zoned-datetime></v-schedule-zone></div>

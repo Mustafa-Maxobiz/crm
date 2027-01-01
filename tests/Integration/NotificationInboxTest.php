@@ -93,7 +93,7 @@ class NotificationInboxTest extends IntegrationTestCase
         $developerRole = (int) DB::table('roles')->where('name', 'Developer')->value('id');
         $lge = $this->user('Job Inbox LGE', [$jobsRole, $developerRole]);
         $developer = $this->user('Job Inbox Developer', [$developerRole]);
-        $application = app(JobApplicationService::class)->create([
+        $application = JobApplicationFixture::create([
             'company_name' => 'History Test Company', 'position' => 'Engineer', 'application_date' => now()->toDateString(),
         ], $lge->id);
         DB::table('job_application_notifications')->insert([

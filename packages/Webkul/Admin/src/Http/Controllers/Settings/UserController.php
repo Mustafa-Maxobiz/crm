@@ -513,6 +513,9 @@ class UserController extends Controller
 
         $user->roles()->sync($sync);
         $user->unsetRelation('roles');
+        if (DB::table('roles')->whereIn('id', $roleIds)->whereRaw('LOWER(TRIM(name)) = ?', ['developer'])->exists()) {
+            app(\Webkul\Lead\Services\JobIdentifierService::class)->ensureDeveloperPrefix((int) $user->id, true);
+        }
     }
 
     protected function validateWorkingHoursInput(array $roleIds): void

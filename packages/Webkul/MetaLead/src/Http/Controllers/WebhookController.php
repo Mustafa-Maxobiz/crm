@@ -31,20 +31,24 @@ class WebhookController extends Controller
                 }
 
                 $leadgenId = $change['value']['leadgen_id'] ?? null;
-                $pageId = $change['value']['page_id'] ?? null;
+                $pageId = $change['value']['page_id'] ?? $entry['id'] ?? null;
 
-                if ($leadgenId) {
+                if (config('meta_lead.page_id') && (string) $pageId !== (string) config('meta_lead.page_id')) {
+                    continue;
+                }
+
+                if (is_scalar($leadgenId) && preg_match('/^\d+$/D', (string) $leadgenId)) {
                     try {
                         ProcessMetaLeadWebhookJob::dispatch(
-                            $leadgenId,
+                            (string) $leadgenId,
                             isset($pageId) ? (int) $pageId : null,
                             $change['value'] ?? null,
                         );
                     } catch (\Throwable $exception) {
                         Log::error('Meta Lead Ads: failed to queue lead processing.', [
                             'leadgen_id' => $leadgenId,
-                            'message'    => $exception->getMessage(),
                         ]);
+                        return response('Retry later', 503);
                     }
                 }
             }
@@ -59,7 +63,7 @@ class WebhookController extends Controller
         $token = $request->query('hub_verify_token') ?? $request->query('hub.verify_token');
         $challenge = $request->query('hub_challenge') ?? $request->query('hub.challenge');
 
-        if ($mode === 'subscribe' && hash_equals((string) config('meta_lead.verify_token'), (string) $token)) {
+        if ($mode === 'subscribe' && filled(config('meta_lead.verify_token')) && is_scalar($challenge) && hash_equals((string) config('meta_lead.verify_token'), (string) $token)) {
             return response($challenge, 200)->header('Content-Type', 'text/plain');
         }
 
@@ -76,7 +80,7 @@ class WebhookController extends Controller
         $secret = config('meta_lead.app_secret');
 
         if (! $secret) {
-            return app()->environment('local');
+            return false;
         }
 
         $signature = $request->header('X-Hub-Signature-256');

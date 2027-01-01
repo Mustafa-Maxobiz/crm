@@ -240,7 +240,7 @@ class DeveloperJobActivityController extends Controller
     {
         $this->requireDeveloper();
         $user = auth()->guard('user')->user();
-        $application = JobApplication::query()->with(['creator', 'assignedUser', 'activities.user'])->findOrFail($id);
+        $application = JobApplication::query()->active()->with(['creator', 'assignedUser', 'activities.user'])->findOrFail($id);
         abort_unless($this->activities->developerCanViewApplication($application, $user), 404);
 
         $developerActivities = DeveloperJobActivity::query()->with(['developer', 'creator', 'completer', 'events' => fn ($events) => $events->with('actor')->orderBy('created_at')->orderBy('id')])

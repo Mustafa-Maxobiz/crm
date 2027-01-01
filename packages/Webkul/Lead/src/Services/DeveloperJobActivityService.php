@@ -55,7 +55,7 @@ class DeveloperJobActivityService
     public function visibleQuery(?User $user = null): Builder
     {
         $user ??= auth()->guard('user')->user();
-        $query = DeveloperJobActivity::query()->with(['application', 'developer', 'creator']);
+        $query = DeveloperJobActivity::query()->whereHas('application', fn ($query) => $query->active())->with(['application', 'developer', 'creator']);
 
         if ($this->isDeveloper($user)) {
             return $query->where('assigned_developer_id', $user->id);
@@ -80,14 +80,14 @@ class DeveloperJobActivityService
     {
         abort_unless($this->isDeveloper($user), 403);
 
-        return DeveloperJobActivity::query()->with(['application', 'developer', 'completer'])
+        return DeveloperJobActivity::query()->whereHas('application', fn ($query) => $query->active())->with(['application', 'developer', 'completer'])
             ->where('assigned_developer_id', $user->id);
     }
 
     /** A Developer may see an application's full history while any current assignment remains. */
     public function developerCanViewApplication(JobApplication $application, User $user): bool
     {
-        return $this->isDeveloper($user) && DeveloperJobActivity::query()
+        return ! $application->archived_at && $this->isDeveloper($user) && DeveloperJobActivity::query()
             ->where('job_application_id', $application->id)
             ->where('assigned_developer_id', $user->id)
             ->exists();
@@ -96,6 +96,7 @@ class DeveloperJobActivityService
     public function start(DeveloperJobActivity $activity, User $actor): DeveloperJobActivity
     {
         return DB::transaction(function () use ($activity, $actor) {
+            JobApplication::query()->active()->lockForUpdate()->findOrFail($activity->job_application_id);
             $activity = DeveloperJobActivity::query()->lockForUpdate()->findOrFail($activity->id);
             abort_unless($this->isDeveloper($actor) && (int) $activity->assigned_developer_id === (int) $actor->id, 404);
             abort_if(in_array($activity->status, ['completed', 'cancelled'], true), 409, 'Completed or cancelled activities cannot be started.');
@@ -132,6 +133,7 @@ class DeveloperJobActivityService
     public function create(JobApplication $application, array $data, User $actor): DeveloperJobActivity
     {
         return DB::transaction(function () use ($application, $data, $actor) {
+            $application = JobApplication::query()->active()->lockForUpdate()->findOrFail($application->id);
             $this->assertManageApplication($application, $actor);
             $this->assertDeveloper($data['assigned_developer_id']);
             $activity = DeveloperJobActivity::query()->create($data + [
@@ -157,6 +159,7 @@ class DeveloperJobActivityService
     public function update(DeveloperJobActivity $activity, array $data, User $actor): DeveloperJobActivity
     {
         return DB::transaction(function () use ($activity, $data, $actor) {
+            JobApplication::query()->active()->lockForUpdate()->findOrFail($activity->job_application_id);
             $activity = DeveloperJobActivity::query()->lockForUpdate()->findOrFail($activity->id);
             $this->assertManageApplication($activity->application, $actor);
             abort_unless(in_array($activity->status, ['scheduled', 'in_progress'], true), 409, 'Completed or cancelled activities cannot be edited.');
@@ -207,6 +210,7 @@ class DeveloperJobActivityService
     public function cancel(DeveloperJobActivity $activity, User $actor): DeveloperJobActivity
     {
         return DB::transaction(function () use ($activity, $actor) {
+            JobApplication::query()->active()->lockForUpdate()->findOrFail($activity->job_application_id);
             $activity = DeveloperJobActivity::query()->lockForUpdate()->findOrFail($activity->id);
             $this->assertManageApplication($activity->application, $actor);
             abort_if($activity->status === 'completed', 409, 'Completed activities cannot be cancelled.');
@@ -226,6 +230,7 @@ class DeveloperJobActivityService
     public function complete(DeveloperJobActivity $activity, array $data, User $actor): DeveloperJobActivity
     {
         return DB::transaction(function () use ($activity, $data, $actor) {
+            JobApplication::query()->active()->lockForUpdate()->findOrFail($activity->job_application_id);
             $activity = DeveloperJobActivity::query()->lockForUpdate()->findOrFail($activity->id);
             abort_unless($this->isDeveloper($actor) && (int) $activity->assigned_developer_id === (int) $actor->id, 404);
             if ($activity->status === 'cancelled') {
@@ -337,7 +342,7 @@ class DeveloperJobActivityService
     protected function assertManageApplication(JobApplication $application, User $actor): void
     {
         abort_unless($this->canManageApplications($actor), 403);
-        abort_unless(JobApplication::query()->whereKey($application->id)->where(function ($query) use ($actor) {
+        abort_unless(JobApplication::query()->active()->whereKey($application->id)->where(function ($query) use ($actor) {
             $this->applicationAccess->applyVisibility($query, $actor);
         })->exists(), 404);
     }

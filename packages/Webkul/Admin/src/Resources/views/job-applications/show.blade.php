@@ -3,7 +3,7 @@
 
     <div class="flex flex-col gap-4">
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-            <div class="min-w-0"><x-admin::breadcrumbs name="dashboard" /><h1 class="mt-1 break-words text-xl font-bold text-gray-800 dark:text-white">{{ $application->company_name }} — {{ $application->position }}</h1><p class="mt-1 text-sm text-gray-500">Job Application #{{ $application->id }}</p></div>
+            <div class="min-w-0"><x-admin::breadcrumbs name="dashboard" /><h1 class="mt-1 break-words text-xl font-bold text-gray-800 dark:text-white">{{ $application->company_name }} — {{ $application->position }}</h1><p class="mt-1 text-sm text-gray-500">Job ID: <span class="font-mono font-semibold text-gray-800 dark:text-white">{{ $application->job_id }}</span></p></div>
             <div class="flex shrink-0 flex-wrap gap-2"><a class="secondary-button" href="{{ route('admin.job_applications.index') }}">Back to Applications</a>@if(bouncer()->hasPermission('job_applications.edit'))<a class="primary-button" href="{{ route('admin.job_applications.edit',$application->id) }}">Edit Application</a>@endif</div>
         </div>
 
@@ -27,7 +27,7 @@
                 <div class="border-b border-gray-200 p-4 dark:border-gray-800">
                     <h3 class="mb-3 font-semibold text-gray-800 dark:text-white">Application Information</h3>
                     <dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-3 gap-y-3 text-sm">
-                        @foreach(['Developer profile' => $application->developer_profile, 'Country' => $application->country, 'Budget range' => $application->formattedBudget(), 'Application date' => $application->application_date?->format('d/m/Y'), 'Created by' => $application->creator?->name, 'Assigned to' => $application->assignedUser?->name] as $label => $value)
+                        @foreach(['Developer profile' => $application->developer_profile, 'Country' => $application->country, 'Job source' => $application->jobSource?->name, 'Budget range' => $application->formattedBudget(), 'Application date' => $application->application_date?->format('d/m/Y'), 'Created by' => $application->creator?->name, 'Assigned to' => $application->assignedUser?->name] as $label => $value)
                             <dt class="text-gray-500">{{ $label }}</dt><dd class="break-words font-medium text-gray-800 dark:text-gray-200">{{ $value ?: '--' }}</dd>
                         @endforeach
                     </dl>

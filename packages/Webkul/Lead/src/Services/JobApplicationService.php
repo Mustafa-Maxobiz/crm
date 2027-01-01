@@ -22,34 +22,103 @@ class JobApplicationService
     public function create(array $data, int $creatorId): JobApplication
     {
         return DB::transaction(function () use ($data, $creatorId) {
-            $followUpMode = $data['follow_up_mode'] ?? 'auto';
-            $manualFollowUpAt = $data['next_follow_up_at'] ?? null;
             unset($data['follow_up_mode'], $data['next_follow_up_at']);
-            $application = $this->applications->create($data + [
-                'creator_id' => $creatorId,
-                'bucket' => 'follow_up',
-                'follow_up_mode' => $followUpMode,
-                'follow_up_attempt' => 0,
-            ]);
-            $firstFollowUpAt = $followUpMode === 'manual' ? $manualFollowUpAt : now()->addDays(JobApplication::AUTOMATIC_FOLLOW_UP_INTERVALS[1]);
-            $this->scheduleFollowUp($application, 1, $firstFollowUpAt, $creatorId);
-            $application->save();
+            $this->assertSelectableJobSource($data, $creatorId);
+            $data = app(JobIdentifierService::class)->forNewApplication($data);
+            try {
+                $application = $this->applications->create($data + [
+                    'creator_id' => $creatorId,
+                    'bucket' => 'new_application',
+                    'follow_up_mode' => null,
+                    'follow_up_attempt' => 0,
+                    'next_follow_up_at' => null,
+                ]);
+            } catch (\Illuminate\Database\UniqueConstraintViolationException $exception) {
+                if (! str_contains($exception->getMessage(), 'job_applications_job_id_unique')) {
+                    throw $exception;
+                }
+                throw ValidationException::withMessages(['external_job_id' => 'This Job ID already exists for this source and developer.']);
+            }
             $this->audit($application, 'Job application created', ['bucket' => null], [
-                'bucket' => 'follow_up',
-                'follow_up_mode' => $followUpMode,
-                'first_follow_up_at' => $firstFollowUpAt instanceof \DateTimeInterface ? $firstFollowUpAt->format(DATE_ATOM) : \Illuminate\Support\Carbon::parse($firstFollowUpAt)->toIso8601String(),
+                'bucket' => 'new_application',
             ]);
 
             return $application;
         });
     }
 
-    public function update(JobApplication $application, array $data): JobApplication
+    public function archiveExpiredNewApplications(int $months = 1, bool $dryRun = false): int
     {
-        return DB::transaction(function () use ($application, $data) {
-            $application = JobApplication::query()->lockForUpdate()->findOrFail($application->id);
+        $cutoff = now()->subMonthsNoOverflow(max(1, $months));
+        $archived = 0;
+
+        JobApplication::query()
+            ->where('bucket', 'new_application')
+            ->whereNull('archived_at')
+            ->whereNull('closed_at')
+            ->where('updated_at', '<=', $cutoff)
+            ->chunkById(200, function ($applications) use (&$archived, $months, $cutoff, $dryRun) {
+                foreach ($applications as $application) {
+                    $eligible = DB::transaction(function () use ($application, $months, $cutoff, $dryRun) {
+                        $locked = JobApplication::query()->lockForUpdate()->find($application->id);
+                        if (! $locked || $locked->bucket !== 'new_application' || $locked->archived_at || $locked->closed_at
+                            || $locked->updated_at?->gt($cutoff)) {
+                            return false;
+                        }
+                        // All job writers lock the parent first. Recheck related
+                        // activity and pending work under that same lock.
+                        if (JobApplication::query()->whereKey($locked->id)
+                            ->whereRaw(RecordRecency::jobs().' > ?', [$cutoff->toDateTimeString()])->exists()
+                            || $locked->followUps()->where('status', 'pending')->exists()
+                            || $locked->developerActivities()->whereIn('status', ['scheduled', 'in_progress'])->exists()) {
+                            return false;
+                        }
+                        if (! $dryRun) {
+                            $locked->forceFill(['archived_at' => now()])->save();
+                            $this->audit(
+                                $locked,
+                                'Job application archived after '.$months.' month(s) of inactivity in New Application',
+                                ['archived_at' => null],
+                                ['archived_at' => $locked->archived_at?->toIso8601String()]
+                            );
+                        }
+                        return true;
+                    }, 3);
+                    $archived += (int) $eligible;
+                }
+            });
+
+        return $archived;
+    }
+
+    public function restoreArchivedApplication(int $id, User $actor): bool
+    {
+        return DB::transaction(function () use ($id, $actor) {
+            $application = $this->applications->archivedQuery($actor)->lockForUpdate()->find($id);
+            if (! $application) {
+                return false;
+            }
+            $old = $application->archived_at?->toIso8601String();
+            $application->forceFill(['archived_at' => null, 'updated_at' => now()])->save();
+            $this->audit($application, 'Job application restored from archive', ['archived_at' => $old], ['archived_at' => null]);
+            return true;
+        }, 3);
+    }
+
+    public function update(JobApplication $application, array $data, ?User $actor = null): JobApplication
+    {
+        return DB::transaction(function () use ($application, $data, $actor) {
+            $application = ($actor ? $this->applications->query($actor) : JobApplication::query()->active())->lockForUpdate()->findOrFail($application->id);
+            if ($actor) {
+                $this->assertSelectableJobSource($data, (int) $actor->id, $application->job_source_id);
+                if (isset($data['assigned_user_id'])) {
+                    abort_unless(app(JobApplicationAccessService::class)->canAssignTo((int) $data['assigned_user_id'], $actor)
+                        && User::query()->whereKey($data['assigned_user_id'])->where('status', 1)->exists(), 403);
+                }
+            }
             $oldBucket = $application->bucket;
             $oldAssigned = $application->assigned_user_id;
+            unset($data['job_id'], $data['external_job_id']);
             $application->fill($data);
             $changedFields = [];
             foreach ($application->getDirty() as $field => $newValue) {
@@ -82,7 +151,7 @@ class JobApplicationService
     public function transition(JobApplication $application, string $bucket, array $data, User $actor): JobApplication
     {
         return DB::transaction(function () use ($application, $bucket, $data, $actor) {
-            $application = JobApplication::query()->lockForUpdate()->findOrFail($application->id);
+            $application = $this->applications->query($actor)->lockForUpdate()->findOrFail($application->id);
             $oldBucket = $application->bucket;
 
             if ($oldBucket === $bucket && $bucket !== 'follow_up') {
@@ -147,6 +216,10 @@ class JobApplicationService
                 $application->loss_reason = $data['loss_reason'];
                 $application->loss_notes = $data['loss_notes'] ?? null;
                 $application->closed_at = now();
+                $application->next_follow_up_at = null;
+            } elseif ($bucket === 'new_application') {
+                $application->follow_up_mode = null;
+                $application->closed_at = null;
                 $application->next_follow_up_at = null;
             } else {
                 $application->closed_at = null;
@@ -226,6 +299,20 @@ class JobApplicationService
 
             return $followUp->fresh(['creator', 'completer', 'application' => fn ($query) => $query->withPendingFollowUpId()]);
         });
+    }
+
+    protected function assertSelectableJobSource(array $data, int $actorId, ?int $selectedId = null): void
+    {
+        if (empty($data['job_source_id'])) {
+            return;
+        }
+
+        $source = app(\Webkul\Lead\Repositories\JobSourceRepository::class)
+            ->applySelectable(\Webkul\Lead\Models\JobSource::query(), $actorId, $selectedId)
+            ->lockForUpdate()->find($data['job_source_id']);
+        if (! $source) {
+            throw ValidationException::withMessages(['job_source_id' => 'Select an available job source.']);
+        }
     }
 
     protected function scheduleFollowUp(JobApplication $application, int $attempt, $scheduledAt, int $actorId): JobApplicationFollowUp

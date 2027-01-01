@@ -12,6 +12,13 @@ if (($argv[1] ?? '') === 'cleanup') {
     if (!is_file($fixture)) exit(0);
     $f=json_decode(file_get_contents($fixture),true);
     DB::transaction(function() use($f){
+        // Only remove apps created by these synthetic browser users during the team test.
+        if (!empty($f['performance_users'])) {
+            $testCreators = array_merge([$f['lge']], array_column($f['performance_users'], 'id'));
+            DB::table('job_applications')->whereIn('creator_id', $testCreators)
+                ->where('company_name', 'like', 'Performance Browser Test %')
+                ->where('external_job_id', 'like', 'PERF-BROWSER-%')->delete();
+        }
         DB::table('job_applications')->whereIn('id',[$f['application'],$f['newer']])->where('creator_id',$f['lge'])->delete();
         DB::table('leads')->whereIn('id',[$f['sales_old'],$f['sales_new']])->where('user_id',$f['admin'])->delete();
         DB::table('lead_pipeline_stages')->where('id',$f['stage'])->where('lead_pipeline_id',$f['pipeline'])->delete();
@@ -21,6 +28,12 @@ if (($argv[1] ?? '') === 'cleanup') {
         DB::table('lead_types')->where('id',$f['type'])->where('name','Reverb Browser Type')->delete();
         DB::table('user_roles')->whereIn('user_id',[$f['lge'],$f['developer'],$f['admin']])->delete();
         DB::table('users')->whereIn('id',[$f['lge'],$f['developer'],$f['admin']])->whereIn('email',['reverb-browser-lge@example.test','reverb-browser-dev@example.test','reverb-browser-sales@example.test'])->delete();
+        // Additional team performance users are restricted to the test fixture.
+        if (!empty($f['performance_users'])) {
+            $performanceUsers = $f['performance_users'];
+            DB::table('user_roles')->whereIn('user_id', array_column($performanceUsers, 'id'))->delete();
+            DB::table('users')->whereIn('id', array_column($performanceUsers, 'id'))->whereIn('email', array_column($performanceUsers, 'email'))->delete();
+        }
         // These additional test-only accounts and roles are used only by the dark audit.
         $darkUsers = $f['dark_users'] ?? [];
         if ($darkUsers) {
@@ -58,11 +71,11 @@ DB::transaction(function() use($fixture){
     $developer=$createUser('reverb-browser-dev@example.test','Developer');
     $service=app(JobApplicationService::class);
     \Carbon\Carbon::setTestNow(now()->subDays(5));
-    $application=$service->create(['company_name'=>'Reverb Browser Company','position'=>'Synthetic Role','application_date'=>'2026-12-22'], $lge);
+    $application=$service->create(['job_source_id'=>\Tests\Integration\JobApplicationFixture::source(),'developer_profile_user_id'=>$developer,'external_job_id'=>'BROWSER-'.uniqid(),'company_name'=>'Reverb Browser Company','position'=>'Synthetic Role','application_date'=>'2026-12-22'], $lge);
     $service->update($application,['bucket'=>'interview']);
     $activity=app(DeveloperJobActivityService::class)->create($application, ['type'=>'interview','title'=>'Reverb Browser Interview','assigned_developer_id'=>$developer,'scheduled_start'=>'2027-01-24 14:15:00','scheduled_end'=>'2027-01-24 15:15:00'], User::query()->findOrFail($lge));
     \Carbon\Carbon::setTestNow(now()->addDays(2));
-    $newer=$service->create(['company_name'=>'Reverb Browser Newer','position'=>'Synthetic Role','application_date'=>'2026-12-23'], $lge);
+    $newer=$service->create(['job_source_id'=>\Tests\Integration\JobApplicationFixture::source(),'developer_profile_user_id'=>$developer,'external_job_id'=>'BROWSER-'.uniqid(),'company_name'=>'Reverb Browser Newer','position'=>'Synthetic Role','application_date'=>'2026-12-23'], $lge);
     $service->update($newer,['bucket'=>'interview']);
     \Carbon\Carbon::setTestNow();
     $adminRole=DB::table('roles')->where('permission_type','all')->value('name');
@@ -75,6 +88,15 @@ DB::transaction(function() use($fixture){
     $salesBase=['user_id'=>$admin,'lead_owner_id'=>$admin,'person_id'=>$person,'lead_source_id'=>$source,'lead_type_id'=>$type,'lead_pipeline_id'=>$pipeline,'lead_pipeline_stage_id'=>$stage,'status'=>1];
     $salesOld=DB::table('leads')->insertGetId($salesBase+['title'=>'Reverb Sales Older','created_at'=>now()->subDays(8),'updated_at'=>now()->subDays(8)]);
     $salesNew=DB::table('leads')->insertGetId($salesBase+['title'=>'Reverb Sales Newer','created_at'=>now()->subDays(4),'updated_at'=>now()->subDays(4)]);
+    $performanceUsers = [];
+    if (getenv('CRM_TEAM_PERFORMANCE_BROWSER') === '1') {
+        foreach (['tl' => 'reverb-browser-performance-tl@example.test', 'member' => 'reverb-browser-performance-member@example.test'] as $key => $email) {
+            $id = $createUser($email, 'LGE – Jobs');
+            DB::table('users')->where('id', $id)->update(['name' => 'Performance Browser '.strtoupper($key)]);
+            if ($key === 'tl') DB::table('user_roles')->where('user_id', $id)->update(['is_tl' => 1]);
+            $performanceUsers[$key] = ['id' => $id, 'email' => $email];
+        }
+    }
     $darkUsers = [];
     $darkRoles = [];
     $darkAttributes = [];
@@ -116,5 +138,5 @@ DB::transaction(function() use($fixture){
         DB::table('user_roles')->where('user_id', $teamLeadId)->update(['is_tl'=>1]);
         $darkUsers['team-lead'] = ['id'=>$teamLeadId, 'email'=>$email];
     }
-    file_put_contents($fixture,json_encode(['lge'=>$lge,'developer'=>$developer,'application'=>$application->id,'activity'=>$activity->id,'newer'=>$newer->id,'admin'=>$admin,'pipeline'=>$pipeline,'stage'=>$stage,'person'=>$person,'source'=>$source,'type'=>$type,'sales_old'=>$salesOld,'sales_new'=>$salesNew,'original_roles'=>$originalRoles,'dark_users'=>$darkUsers,'dark_roles'=>$darkRoles,'dark_attributes'=>$darkAttributes]));
+    file_put_contents($fixture,json_encode(['lge'=>$lge,'developer'=>$developer,'application'=>$application->id,'activity'=>$activity->id,'newer'=>$newer->id,'admin'=>$admin,'pipeline'=>$pipeline,'stage'=>$stage,'person'=>$person,'source'=>$source,'type'=>$type,'sales_old'=>$salesOld,'sales_new'=>$salesNew,'original_roles'=>$originalRoles,'performance_users'=>$performanceUsers,'dark_users'=>$darkUsers,'dark_roles'=>$darkRoles,'dark_attributes'=>$darkAttributes]));
 });

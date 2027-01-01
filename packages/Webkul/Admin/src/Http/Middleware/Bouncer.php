@@ -133,6 +133,13 @@ class Bouncer
             return;
         }
 
+        if (
+            str_starts_with((string) Route::currentRouteName(), 'admin.settings.job_sources.')
+            && app(\Webkul\Lead\Services\JobApplicationAccessService::class)->canUseJobSourceAction(str_replace('admin.settings.job_sources.', '', (string) Route::currentRouteName()))
+        ) {
+            return;
+        }
+
         if (isset($roles[Route::currentRouteName()])) {
             bouncer()->allow($roles[Route::currentRouteName()]);
         }

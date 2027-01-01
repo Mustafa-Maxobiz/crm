@@ -72,6 +72,7 @@ return [
         'key'        => 'job_applications_dashboard',
         'name'       => 'admin::app.layouts.dashboard',
         'route'      => 'admin.job_applications.dashboard',
+        'active-routes' => ['admin.job_applications.dashboard', 'admin.job_applications.team_performance.index', 'admin.job_applications.team_performance.show'],
         'sort'       => 1,
         'icon-class' => 'icon-dashboard',
         'exact'      => true,
@@ -433,6 +434,13 @@ return [
         'route'      => 'admin.settings.services_offered.index',
         'sort'       => 5,
         'icon-class' => 'icon-settings-type',
+    ], [
+        'key'        => 'settings.lead.job_sources',
+        'name'       => 'Job Sources',
+        'info'       => 'Manage job platform sources and dropdown visibility for Job Applications.',
+        'route'      => 'admin.settings.job_sources.index',
+        'sort'       => 6,
+        'icon-class' => 'icon-settings-sources',
     ], [
         'key'        => 'settings.lead.archived_leads',
         'name'       => 'admin::app.layouts.archived-leads',

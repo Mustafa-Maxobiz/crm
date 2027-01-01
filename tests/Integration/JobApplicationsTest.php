@@ -15,11 +15,11 @@ class JobApplicationsTest extends IntegrationTestCase
 {
     use DatabaseTransactions;
 
-    public function test_application_is_created_in_follow_up_without_creating_a_sales_lead(): void
+    public function test_application_is_created_in_new_application_without_creating_a_sales_lead(): void
     {
         $creatorId = (int) DB::table('users')->value('id');
         $leadCount = DB::table('leads')->count();
-        $application = app(JobApplicationService::class)->create([
+        $application = JobApplicationFixture::create([
             'company_name' => 'Synthetic Test Company',
             'position' => 'Laravel Engineer',
             'developer_profile' => 'PHP',
@@ -27,11 +27,11 @@ class JobApplicationsTest extends IntegrationTestCase
             'application_date' => now()->toDateString(),
         ], $creatorId);
 
-        $this->assertSame('follow_up', $application->bucket);
-        $this->assertSame('auto', $application->follow_up_mode);
+        $this->assertSame('new_application', $application->bucket);
+        $this->assertNull($application->follow_up_mode);
         $this->assertSame(0, (int) $application->follow_up_attempt);
-        $this->assertSame(1, $application->followUps()->count());
-        $this->assertEquals(now()->addDays(3)->format('Y-m-d H:i'), $application->next_follow_up_at->format('Y-m-d H:i'));
+        $this->assertSame(0, $application->followUps()->count());
+        $this->assertNull($application->next_follow_up_at);
         $this->assertSame($creatorId, (int) $application->creator_id);
         $this->assertSame($leadCount, DB::table('leads')->count());
         $this->assertSame(1, $application->activities()->count());
@@ -41,7 +41,7 @@ class JobApplicationsTest extends IntegrationTestCase
     {
         $creatorId = (int) DB::table('users')->value('id');
         $service = app(JobApplicationService::class);
-        $application = $service->create([
+        $application = JobApplicationFixture::create([
             'company_name' => 'Synthetic Bucket Company',
             'position' => 'Engineer',
             'application_date' => now()->toDateString(),
@@ -66,7 +66,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $ids = DB::table('users')->orderBy('id')->limit(2)->pluck('id')->map(fn ($id) => (int) $id);
         $this->assertNotEmpty($ids);
         $service = app(JobApplicationService::class);
-        $application = $service->create([
+        $application = JobApplicationFixture::create([
             'company_name' => 'Synthetic Assignment Company',
             'position' => 'Engineer',
             'application_date' => now()->toDateString(),
@@ -87,7 +87,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $application = $this->makeApplication($ownerId, null, 'Assignment Scope Existing Application');
         $this->actAsRoleUser($ownerId, $jobsRoleId);
 
-        $this->post(route('admin.job_applications.store'), $this->applicationPayload([
+        $this->post(route('admin.job_applications.store'), $this->creationPayload([
             'assigned_user_id' => $unrelatedId,
         ]))->assertForbidden();
 
@@ -151,7 +151,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $adminRoleId = $this->makeRole('Unrestricted Assignment Administrator', [], 'all');
         $adminId = $this->makeUser('Unrestricted Assignment Admin', [$adminRoleId]);
         $this->actAsRoleUser($adminId, $adminRoleId);
-        $this->post(route('admin.job_applications.store'), $this->applicationPayload([
+        $this->post(route('admin.job_applications.store'), $this->creationPayload([
             'assigned_user_id' => $memberId,
         ]))->assertRedirect();
 
@@ -164,7 +164,7 @@ class JobApplicationsTest extends IntegrationTestCase
     {
         $creatorId = (int) DB::table('users')->value('id');
         $service = app(JobApplicationService::class);
-        $application = $service->create([
+        $application = JobApplicationFixture::create([
             'company_name' => 'Synthetic Audit Company',
             'position' => 'Junior Engineer',
             'application_date' => now()->toDateString(),
@@ -182,7 +182,7 @@ class JobApplicationsTest extends IntegrationTestCase
     public function test_model_has_no_sales_lead_relationship_or_table_alias(): void
     {
         $this->assertSame('job_applications', (new JobApplication())->getTable());
-        $this->assertSame(['follow_up', 'interview', 'assessment', 'won', 'lost'], JobApplication::BUCKETS);
+        $this->assertSame(['new_application', 'follow_up', 'interview', 'assessment', 'won', 'lost'], JobApplication::BUCKETS);
     }
 
     public function test_module_access_is_granted_only_by_the_active_role_job_application_permission(): void
@@ -197,6 +197,8 @@ class JobApplicationsTest extends IntegrationTestCase
         $this->get(route('admin.job_applications.index', ['view_type' => 'kanban']))->assertOk();
         $application = JobApplication::query()->create([
             'company_name' => 'Read Only Bucket Application',
+            'job_id' => 'NOSRC_NODEV_LEGACY-TEST',
+            'external_job_id' => 'LEGACY-TEST',
             'position' => 'QA Engineer',
             'application_date' => now()->toDateString(),
             'bucket' => 'follow_up',
@@ -222,6 +224,8 @@ class JobApplicationsTest extends IntegrationTestCase
 
         $this->post(route('admin.job_applications.store'), [
             'company_name' => 'Synthetic HTTP Company',
+            'external_job_id' => 'HTTP-001',
+            'job_source_id' => JobApplicationFixture::source(),
             'position' => 'Backend Developer',
             'developer_profile' => $developerName,
             'country' => 'Pakistan',
@@ -277,10 +281,10 @@ class JobApplicationsTest extends IntegrationTestCase
             ->assertSee('Select Developer');
 
         foreach ([$names[$ownerId], $names[$inactiveId], 'Forged profile'] as $invalidProfile) {
-            $this->postJson(route('admin.job_applications.store'), $this->applicationPayload(['developer_profile' => $invalidProfile]))
+            $this->postJson(route('admin.job_applications.store'), $this->creationPayload(['developer_profile' => $invalidProfile]))
                 ->assertUnprocessable()->assertJsonValidationErrors('developer_profile');
         }
-        $this->post(route('admin.job_applications.store'), $this->applicationPayload(['developer_profile_user_id' => $developerId]))
+        $this->post(route('admin.job_applications.store'), $this->creationPayload(['developer_profile_user_id' => $developerId]))
             ->assertRedirect()->assertSessionHasNoErrors();
         $application = JobApplication::query()->where('creator_id', $ownerId)->firstOrFail();
         $this->assertSame($names[$developerId], $application->developer_profile);
@@ -318,10 +322,10 @@ class JobApplicationsTest extends IntegrationTestCase
         $this->actAsRoleUser($ownerId, $jobsRoleId);
 
         foreach ([$ownerId, $inactiveId, 999999999, 0] as $invalid) {
-            $this->postJson(route('admin.job_applications.store'), $this->applicationPayload(['developer_profile_user_id' => $invalid]))
+            $this->postJson(route('admin.job_applications.store'), $this->creationPayload(['developer_profile_user_id' => $invalid]))
                 ->assertUnprocessable()->assertJsonValidationErrors('developer_profile_user_id');
         }
-        $this->post(route('admin.job_applications.store'), $this->applicationPayload([
+        $this->post(route('admin.job_applications.store'), $this->creationPayload([
             'developer_profile_user_id' => $selectedId,
         ]))->assertRedirect()->assertSessionHasNoErrors();
         $application = JobApplication::query()->where('creator_id', $ownerId)->firstOrFail();
@@ -331,7 +335,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $show = route('admin.job_applications.show', $application->id);
         $this->get($show)->assertOk()->assertViewHas('preferredDeveloperId', $selectedId);
         $this->getJson(route('admin.job_applications.index', ['view_type' => 'kanban', 'pipeline_data' => 1]), ['X-Requested-With' => 'XMLHttpRequest'])
-            ->assertOk()->assertJsonPath('buckets.follow_up.0.preferred_developer_id', $selectedId);
+            ->assertOk()->assertJsonPath('buckets.new_application.0.preferred_developer_id', $selectedId);
 
         $this->post(route('admin.job_applications.developer_activities.store', $application->id), [
             'type' => 'interview', 'title' => 'Override Interview', 'assigned_developer_id' => $otherId,
@@ -392,14 +396,15 @@ class JobApplicationsTest extends IntegrationTestCase
         foreach ([
             ['company_name' => 'Application with personal default'],
             ['company_name' => 'Application with override', 'developer_profile' => $names[$secondId]],
-            ['company_name' => 'Application without profile', 'developer_profile' => null],
-        ] as $index => $fields) {
-            $this->post(route('admin.job_applications.store'), $this->applicationPayload($fields))
+                    ] as $index => $fields) {
+            $this->post(route('admin.job_applications.store'), $this->creationPayload($fields))
                 ->assertRedirect()->assertSessionHasNoErrors();
             $application = JobApplication::query()->where('company_name', $fields['company_name'])->firstOrFail();
-            $this->assertSame([$names[$firstId], $names[$secondId], null][$index], $application->developer_profile);
+            $this->assertSame([$names[$firstId], $names[$secondId]][$index], $application->developer_profile);
             $this->assertSame(0, $application->developerActivities()->count());
         }
+        $this->postJson(route('admin.job_applications.store'), $this->creationPayload(['developer_profile' => null]))
+            ->assertUnprocessable()->assertJsonValidationErrors('developer_profile_user_id');
         $application = JobApplication::query()->where('company_name', 'Application with override')->firstOrFail();
         $this->get(route('admin.job_applications.edit', $application->id))->assertOk()
             ->assertViewHas('application', fn ($record) => $record->developer_profile === $names[$secondId]);
@@ -431,7 +436,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $userId = $this->makeUser('JD Validation Creator', [$roleId]);
         $this->actAsRoleUser($userId, $roleId);
         $route = route('admin.job_applications.store');
-        $base = $this->applicationPayload();
+        $base = $this->creationPayload();
         unset($base['job_description']);
         $count = JobApplication::query()->count();
 
@@ -455,7 +460,7 @@ class JobApplicationsTest extends IntegrationTestCase
             ['job_description' => 'Build frontend services.', 'job_description_url' => 'https://example.test/another-job'],
         ] as $index => $valid) {
             $company = 'JD Valid Application '.$index;
-            $this->post($route, array_replace($base, $valid, ['company_name' => $company]))
+            $this->post($route, array_replace($base, $valid, ['company_name' => $company, 'external_job_id' => 'JD-'.$index]))
                 ->assertRedirect()
                 ->assertSessionHasNoErrors();
             $application = JobApplication::query()->where('company_name', $company)->firstOrFail();
@@ -588,7 +593,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $this->get(route('admin.job_applications.edit', $unrelated->id))->assertNotFound();
         $this->put(route('admin.job_applications.update', $unrelated->id), [])->assertNotFound();
         $this->postJson(route('admin.job_applications.transition', $unrelated->id), ['bucket' => 'lost', 'loss_reason' => 'other'])->assertNotFound();
-        $this->assertSame('follow_up', $unrelated->fresh()->bucket);
+        $this->assertSame('new_application', $unrelated->fresh()->bucket);
 
         $this->actAsRoleUser($creatorId, $jobsRoleId);
         $this->get(route('admin.job_applications.show', $reassignedCreator->id))->assertOk();
@@ -749,8 +754,10 @@ class JobApplicationsTest extends IntegrationTestCase
         $creator = $this->makeUser('Follow-up Creator', [$role]);
         $assignee = $this->makeUser('Follow-up Assignee', [$role]);
         $outsider = $this->makeUser('Follow-up Outsider', [$role]);
-        $application = $this->makeApplication($creator, $assignee, 'Follow-up authorization test');
-        $other = $this->makeApplication($outsider, null, 'Unrelated follow-up');
+        $service = app(JobApplicationService::class);
+        $actor = User::query()->findOrFail($creator);
+        $application = $service->transition($this->makeApplication($creator, $assignee, 'Follow-up authorization test'), 'follow_up', ['follow_up_mode' => 'auto'], $actor);
+        $other = $service->transition($this->makeApplication($outsider, null, 'Unrelated follow-up'), 'follow_up', ['follow_up_mode' => 'auto'], User::query()->findOrFail($outsider));
         $pending = $application->followUps()->firstOrFail();
         $url = route('admin.job_applications.follow_ups.complete', [$application->id, $pending->id]);
 
@@ -758,7 +765,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $this->postJson($url)->assertNotFound();
         $readOnlyRole = $this->makeRole('Read-only Follow-up', ['job_applications', 'job_applications.view']);
         $readOnly = $this->makeUser('Follow-up Viewer', [$readOnlyRole]);
-        $readOnlyApplication = $this->makeApplication($readOnly, null, 'Read-only follow-up');
+        $readOnlyApplication = $service->transition($this->makeApplication($readOnly, null, 'Read-only follow-up'), 'follow_up', ['follow_up_mode' => 'auto'], User::query()->findOrFail($readOnly));
         $this->actAsRoleUser($readOnly, $readOnlyRole);
         $this->postJson(route('admin.job_applications.follow_ups.complete', [$readOnlyApplication->id, $readOnlyApplication->followUps()->firstOrFail()->id]))->assertForbidden();
 
@@ -800,24 +807,60 @@ class JobApplicationsTest extends IntegrationTestCase
         $this->assertSame(2, $application->followUps()->where('status', 'completed')->count());
     }
 
-    public function test_new_application_can_select_manual_first_follow_up_as_final_form_step(): void
+    public function test_new_application_starts_in_new_application_bucket_without_follow_up_date(): void
     {
         $jobsRoleId = $this->jobsRoleId();
-        $lgeId = $this->makeUser('LGE Jobs Manual Create Owner', [$jobsRoleId]);
+        $lgeId = $this->makeUser('LGE Jobs New App Owner', [$jobsRoleId]);
         $this->actAsRoleUser($lgeId, $jobsRoleId);
-        $date = now()->addDays(6)->setTime(15, 45)->format('Y-m-d H:i:s');
 
-        $this->post(route('admin.job_applications.store'), $this->applicationPayload([
-            'company_name' => 'Manual First Follow-up Company',
-            'follow_up_mode' => 'manual',
-            'next_follow_up_at' => $date,
+        $this->post(route('admin.job_applications.store'), $this->creationPayload([
+            'company_name' => 'New Application Bucket Company',
         ]))->assertRedirect();
 
-        $application = JobApplication::query()->where('company_name', 'Manual First Follow-up Company')->firstOrFail();
-        $this->assertSame('manual', $application->follow_up_mode);
-        $this->assertEquals($date, $application->next_follow_up_at->format('Y-m-d H:i:s'));
-        $this->assertSame(1, $application->followUps()->count());
-        $this->assertSame(1, $application->followUps()->where('status', 'pending')->count());
+        $application = JobApplication::query()->where('company_name', 'New Application Bucket Company')->firstOrFail();
+        $this->assertSame('new_application', $application->bucket);
+        $this->assertNull($application->follow_up_mode);
+        $this->assertNull($application->next_follow_up_at);
+        $this->assertSame(0, $application->followUps()->count());
+    }
+
+    public function test_new_application_older_than_one_month_is_archived_and_restorable_in_admin(): void
+    {
+        $jobsRoleId = $this->jobsRoleId();
+        $lgeId = $this->makeUser('Archive Test LGE User', [$jobsRoleId]);
+        $admin = User::query()->with(['roles', 'role'])->findOrFail((int) DB::table('users')->value('id'));
+
+        $stale = $this->makeApplication($lgeId, null, 'Stale New Application');
+        $fresh = $this->makeApplication($lgeId, null, 'Fresh New Application');
+        $inFollowUp = app(JobApplicationService::class)->transition(
+            $this->makeApplication($lgeId, null, 'Stale Follow-up Application'),
+            'follow_up',
+            ['follow_up_mode' => 'auto'],
+            User::query()->findOrFail($lgeId)
+        );
+
+        DB::table('job_applications')->where('id', $stale->id)->update(['updated_at' => now()->subMonth()->subDay()]);
+        DB::table('activities')->whereIn('id', $stale->activities()->pluck('activities.id'))->update(['created_at' => now()->subMonth()->subDay(), 'updated_at' => now()->subMonth()->subDay()]);
+        DB::table('job_applications')->where('id', $inFollowUp->id)->update(['updated_at' => now()->subMonth()->subDay()]);
+
+        $this->artisan('job-applications:archive-expired')->assertSuccessful();
+
+        $this->assertNotNull($stale->fresh()->archived_at);
+        $this->assertNull($fresh->fresh()->archived_at);
+        $this->assertNull($inFollowUp->fresh()->archived_at);
+
+        $this->actAsRoleUser($lgeId, $jobsRoleId);
+        $this->assertSame(0, app(\Webkul\Lead\Repositories\JobApplicationRepository::class)->query()->whereKey($stale->id)->count());
+
+        $adminRole = $admin->roles->first() ?? $admin->role;
+        $this->actingAs($admin, 'user')->withSession([ActiveRoleService::SESSION_KEY => (int) $adminRole->id]);
+        $this->get(route('admin.settings.archived_leads.index', ['tab' => 'job_applications']))->assertOk()->assertSee('Archived Job Applications');
+        $this->getJson(route('admin.settings.archived_leads.job_applications.index'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('Stale New Application');
+
+        $this->postJson(route('admin.settings.archived_leads.job_applications.restore', $stale->id))->assertOk();
+        $this->assertNull($stale->fresh()->archived_at);
     }
 
     public function test_manual_follow_up_uses_selected_date_and_does_not_start_sales_automation(): void
@@ -837,9 +880,9 @@ class JobApplicationsTest extends IntegrationTestCase
         $fresh = $application->fresh();
         $this->assertSame('manual', $fresh->follow_up_mode);
         $this->assertEquals($date, $fresh->next_follow_up_at->format('Y-m-d H:i:s'));
-        $this->assertSame(2, $fresh->followUps()->count());
+        $this->assertSame(1, $fresh->followUps()->count());
         $this->assertSame(1, $fresh->followUps()->where('status', 'pending')->count());
-        $this->assertSame(1, $fresh->followUps()->where('status', 'cancelled')->count());
+        $this->assertSame(0, $fresh->followUps()->where('status', 'cancelled')->count());
     }
 
     public function test_interview_and_assessment_bucket_transitions_create_assigned_developer_activities(): void
@@ -922,7 +965,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $this->assertNull($application->fresh()->budget_min);
         $this->assertNull($application->fresh()->budget_max);
 
-        $this->post(route('admin.job_applications.store'), $this->applicationPayload([
+        $this->post(route('admin.job_applications.store'), $this->creationPayload([
             'company_name' => 'Application without budget', 'budget_min' => '', 'budget_max' => '', 'budget_currency' => '',
         ]))->assertRedirect()->assertSessionHasNoErrors();
         $created = JobApplication::query()->where('company_name', 'Application without budget')->firstOrFail();
@@ -969,7 +1012,7 @@ class JobApplicationsTest extends IntegrationTestCase
 
         $this->postJson($url, ['bucket' => 'won', 'offer_salary' => 100000, 'offer_currency' => 'TOOLONG'])
             ->assertUnprocessable()->assertJsonValidationErrors('offer_currency');
-        $this->assertSame('follow_up', $application->fresh()->bucket);
+        $this->assertSame('new_application', $application->fresh()->bucket);
 
         $this->get(route('admin.job_applications.index', ['view_type' => 'kanban']))
             ->assertOk()
@@ -1010,6 +1053,7 @@ class JobApplicationsTest extends IntegrationTestCase
         $jobsRoleId = $this->jobsRoleId();
         $lgeId = $this->makeUser('LGE Jobs Reminder Recipient', [$jobsRoleId]);
         $application = $this->makeApplication($lgeId, null, 'Due Follow-up Notification');
+        $application->forceFill(['bucket' => 'follow_up', 'follow_up_mode' => 'auto'])->save();
         $followUp = \Webkul\Lead\Models\JobApplicationFollowUp::query()->create([
             'job_application_id' => $application->id,
             'attempt_number' => 1,
@@ -1026,6 +1070,230 @@ class JobApplicationsTest extends IntegrationTestCase
             ->where('follow_up_id', $followUp->id)
             ->where('recipient_user_id', $lgeId)
             ->count());
+    }
+
+    public function test_job_sources_dropdown_other_registration_and_tl_visibility_approval(): void
+    {
+        $jobsRoleId = $this->jobsRoleId();
+        $regularUserId = $this->makeUser('LGE Jobs Regular User', [$jobsRoleId]);
+        $teamLeadUserId = $this->makeUser('LGE Jobs Team Lead', [$jobsRoleId], [$jobsRoleId]);
+
+        $this->actAsRoleUser($regularUserId, $jobsRoleId);
+        $this->get(route('admin.job_applications.index'))->assertOk()->assertDontSee('Manage Job Sources');
+        $this->get(route('admin.settings.job_sources.index'))->assertUnauthorized();
+
+        $uniqueSource = 'Custom Platform '.uniqid();
+        $createResponse = $this->postJson(route('admin.job_applications.job_sources.store'), [
+            'name' => $uniqueSource,
+            'prefix' => 'CUST',
+        ])->assertOk();
+
+        $sourceId = (int) $createResponse->json('data.id');
+        $this->assertFalse((bool) \Webkul\Lead\Models\JobSource::query()->findOrFail($sourceId)->is_show);
+
+        $this->get(route('admin.job_applications.create'))
+            ->assertOk()
+            ->assertViewHas('jobSources', fn ($sources) => ! collect($sources)->contains('id', $sourceId));
+
+        $this->post(route('admin.job_applications.store'), $this->creationPayload([
+            'company_name' => 'Job Source Test Company',
+            'job_source_id' => $sourceId,
+        ]))->assertRedirect();
+
+        $application = JobApplication::query()->where('company_name', 'Job Source Test Company')->firstOrFail();
+        $this->assertSame($sourceId, (int) $application->job_source_id);
+        $this->get(route('admin.job_applications.show', $application->id))->assertOk()->assertSee($uniqueSource);
+
+        $this->actAsRoleUser($teamLeadUserId, $jobsRoleId);
+        $this->get(route('admin.job_applications.index'))->assertOk()->assertSee('Manage Job Sources');
+        $this->get(route('admin.settings.job_sources.index'))->assertOk();
+        $this->postJson(route('admin.settings.job_sources.toggle_visibility', $sourceId))
+            ->assertOk()
+            ->assertJsonPath('is_show', true);
+
+        $this->actAsRoleUser($regularUserId, $jobsRoleId);
+        $this->get(route('admin.job_applications.create'))
+            ->assertOk()
+            ->assertViewHas('jobSources', fn ($sources) => collect($sources)->contains('id', $sourceId));
+    }
+
+    public function test_archiving_rechecks_related_activity_and_outstanding_work_and_supports_dry_run(): void
+    {
+        $role = $this->jobsRoleId();
+        $lgeId = $this->makeUser('Archive race LGE', [$role]);
+        $developerId = $this->makeUser('Archive race developer', [(int) DB::table('roles')->where('name', 'Developer')->value('id')]);
+        $service = app(JobApplicationService::class);
+        try {
+            $this->travelTo(now()->subMonths(2));
+            $stale = $this->makeApplication($lgeId, null, 'Archive eligible');
+            $scheduled = $this->makeApplication($lgeId, null, 'Archive pending interview');
+            $recent = $this->makeApplication($lgeId, null, 'Archive recent activity');
+            app(\Webkul\Lead\Services\DeveloperJobActivityService::class)->create($scheduled, [
+                'type' => 'interview', 'title' => 'Still scheduled', 'assigned_developer_id' => $developerId,
+                'scheduled_start' => now()->addHours(1), 'scheduled_end' => now()->addHours(2),
+            ], User::findOrFail($lgeId));
+            $this->travelBack();
+            DB::table('activities')->whereIn('id', $recent->activities()->pluck('activities.id'))->update(['updated_at' => now()]);
+            $this->assertSame(1, $service->archiveExpiredNewApplications(1, true));
+            $this->assertNull($stale->fresh()->archived_at);
+            $this->assertSame(1, $service->archiveExpiredNewApplications());
+            $this->assertNotNull($stale->fresh()->archived_at);
+            $this->assertNull($scheduled->fresh()->archived_at);
+            $this->assertNull($recent->fresh()->archived_at);
+            $this->assertSame(0, $service->archiveExpiredNewApplications());
+            $this->assertTrue($service->restoreArchivedApplication($stale->id, User::findOrFail($lgeId)));
+            $this->assertFalse($service->restoreArchivedApplication($stale->id, User::findOrFail($lgeId)));
+            $this->assertSame(1, $stale->activities()->where('title', 'Job application restored from archive')->count());
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_hidden_job_sources_are_not_selectable_by_other_users_and_tl_cannot_edit_or_delete(): void
+    {
+        $role = $this->jobsRoleId();
+        $proposer = $this->makeUser('Source proposer', [$role]);
+        $other = $this->makeUser('Source unrelated', [$role]);
+        $tl = $this->makeUser('Source approver', [$role], [$role]);
+        $this->actAsRoleUser($proposer, $role);
+        $sourceId = $this->postJson(route('admin.job_applications.job_sources.store'), ['name' => 'Private pending '.uniqid(), 'prefix' => 'PRIV'])->assertOk()->json('data.id');
+
+        $this->actAsRoleUser($other, $role);
+        $this->postJson(route('admin.job_applications.store'), $this->creationPayload(['job_source_id' => $sourceId]))
+            ->assertUnprocessable()->assertJsonValidationErrors('job_source_id');
+
+        $this->actAsRoleUser($tl, $role);
+        $this->getJson(route('admin.settings.job_sources.edit', $sourceId))->assertStatus(401);
+        $this->deleteJson(route('admin.settings.job_sources.delete', $sourceId))->assertStatus(401);
+        $this->postJson(route('admin.settings.job_sources.toggle_visibility', $sourceId))->assertOk()->assertJsonPath('is_show', true);
+        $this->assertNotNull(\Webkul\Lead\Models\JobSource::findOrFail($sourceId)->approved_at);
+    }
+
+    public function test_job_source_view_permission_cannot_modify_and_referenced_sources_cannot_be_deleted(): void
+    {
+        $role = $this->jobsRoleId();
+        $owner = $this->makeUser('Source association owner', [$role]);
+        $source = \Webkul\Lead\Models\JobSource::query()->create(['name' => 'Referenced source '.uniqid(), 'prefix' => 'REFTEST', 'is_show' => true, 'approved_at' => now()]);
+        $application = $this->makeApplication($owner, null, 'Referenced source application');
+        $application->update(['job_source_id' => $source->id]);
+        $viewRole = $this->makeRole('Job Source view only '.uniqid(), ['settings.lead.job_sources']);
+        $viewer = $this->makeUser('View-only source user', [$viewRole]);
+        $this->actAsRoleUser($viewer, $viewRole);
+        $this->get(route('admin.settings.job_sources.index'))->assertOk();
+        $this->postJson(route('admin.settings.job_sources.toggle_visibility', $source->id))->assertStatus(401);
+        $this->postJson(route('admin.settings.job_sources.store'), ['name' => 'Unauthorized'])->assertStatus(401);
+        $this->deleteJson(route('admin.settings.job_sources.delete', $source->id))->assertStatus(401);
+        $admin = User::query()->with(['roles', 'role'])->findOrFail((int) DB::table('users')->value('id'));
+        $adminRole = $admin->roles->first() ?? $admin->role;
+        $this->actingAs($admin, 'user')->withSession([ActiveRoleService::SESSION_KEY => (int) $adminRole->id]);
+        $this->deleteJson(route('admin.settings.job_sources.delete', $source->id))->assertStatus(409);
+        $this->assertSame($source->id, $application->fresh()->job_source_id);
+    }
+
+    public function test_job_archive_migration_refuses_rollback_that_would_lose_new_application_state(): void
+    {
+        $role = $this->jobsRoleId();
+        $actor = $this->makeUser('Archive rollback owner', [$role]);
+        $application = $this->makeApplication($actor, null, 'Must keep New bucket');
+        $migration = require base_path('packages/Webkul/Lead/src/Database/Migrations/2027_01_01_000001_add_archived_at_to_job_applications_table.php');
+        try {
+            $migration->down();
+            $this->fail('Unsafe rollback must be refused before altering the table.');
+        } catch (\RuntimeException $error) {
+            $this->assertStringContainsString('Resolve New/archived applications', $error->getMessage());
+        }
+        $this->assertSame('new_application', $application->fresh()->bucket);
+        $this->assertNull($application->fresh()->follow_up_mode);
+    }
+
+    public function test_permanent_job_id_requires_source_developer_and_reference_and_rejects_duplicates(): void
+    {
+        $role = $this->jobsRoleId();
+        $owner = $this->makeUser('Identifier Owner', [$role]);
+        $devRole = (int) DB::table('roles')->where('name', 'Developer')->value('id');
+        $dev1 = $this->makeUser('Identifier Developer One', [$devRole]);
+        $dev2 = $this->makeUser('Identifier Developer Two', [$devRole]);
+        DB::table('users')->whereIn('id', [$dev1, $dev2])->update(['name' => 'Avery Hart']);
+        $identifier = app(\Webkul\Lead\Services\JobIdentifierService::class);
+        $prefix1 = $identifier->ensureDeveloperPrefix($dev1, true);
+        $prefix2 = $identifier->ensureDeveloperPrefix($dev2, true);
+        $this->assertSame('AH', $prefix1);
+        $this->assertNotSame($prefix1, $prefix2);
+        $this->actAsRoleUser($owner, $role);
+        $source = JobApplicationFixture::source();
+        $source2 = (int) DB::table('job_sources')->where('name', 'Indeed')->value('id');
+        $route = route('admin.job_applications.store');
+        $payload = $this->creationPayload(['developer_profile_user_id' => $dev1, 'job_source_id' => $source, 'external_job_id' => '  0007-abc  ']);
+
+        foreach (['external_job_id', 'job_source_id', 'developer_profile_user_id'] as $field) {
+            $invalid = array_replace($payload, [$field => null]);
+            $this->postJson($route, $invalid)->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+        foreach (['x_y', 'LEGACY-001', 'has spaces'] as $invalid) {
+            $this->postJson($route, array_replace($payload, ['external_job_id' => $invalid]))
+                ->assertUnprocessable()->assertJsonValidationErrors('external_job_id');
+        }
+
+        $this->get(route('admin.job_applications.create'))->assertOk()
+            ->assertSee('Permanent Job ID preview')->assertSee('external_job_id');
+        $this->post($route, $payload + ['job_id' => 'CLIENT-FORGED'])->assertRedirect()->assertSessionHasNoErrors();
+        $application = JobApplication::query()->where('creator_id', $owner)->firstOrFail();
+        $id = 'LI_'.$prefix1.'_0007-ABC';
+        $this->assertSame($id, $application->job_id);
+        $this->assertSame('0007-ABC', $application->external_job_id);
+        $this->postJson($route, array_replace($payload, ['external_job_id' => '0007-Abc']))
+            ->assertUnprocessable()->assertJsonValidationErrors('external_job_id');
+        $this->post($route, array_replace($payload, ['developer_profile_user_id' => $dev2]))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->post($route, array_replace($payload, ['job_source_id' => $source2]))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(3, JobApplication::query()->where('creator_id', $owner)->count());
+
+        $this->get(route('admin.job_applications.show', $application->id))->assertOk()->assertSee($id);
+        $this->get(route('admin.job_applications.edit', $application->id))->assertOk()->assertSee($id);
+        $this->getJson(route('admin.job_applications.index', ['view_type' => 'kanban', 'pipeline_data' => 1, 'search' => $id]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertJsonPath('buckets.new_application.0.job_id', $id);
+        DB::table('users')->where('id', $dev1)->update(['name' => 'New Name']);
+        $this->assertSame($prefix1, $identifier->ensureDeveloperPrefix($dev1, true));
+        $this->put(route('admin.job_applications.update', $application->id), $this->applicationPayload([
+            'developer_profile_user_id' => $dev2, 'job_source_id' => $source2,
+            'external_job_id' => 'CHANGED', 'job_id' => 'FORGED',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($id, $application->fresh()->job_id);
+        $this->assertSame('0007-ABC', $application->fresh()->external_job_id);
+        $this->assertEquals($source2, $application->fresh()->job_source_id);
+        $this->assertEquals($dev2, $application->fresh()->developer_profile_user_id);
+        try {
+            $application->fresh()->update(['job_id' => 'FORGED']);
+            $this->fail('Model must reject permanent identifier edits.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('external_job_id', $exception->errors());
+        }
+        $this->assertSame($id, $application->fresh()->job_id);
+    }
+
+    public function test_job_source_prefix_required_normalized_unique_and_permanent(): void
+    {
+        $role = $this->jobsRoleId();
+        $owner = $this->makeUser('Source Prefix Owner', [$role]);
+        $this->actAsRoleUser($owner, $role);
+        $route = route('admin.job_applications.job_sources.store');
+        foreach ([null, 'a_b', 'NOSRC', 'LI'] as $invalid) {
+            $this->postJson($route, ['name' => 'New Prefix Source', 'prefix' => $invalid])
+                ->assertUnprocessable()->assertJsonValidationErrors('prefix');
+        }
+        $response = $this->postJson($route, ['name' => 'New Prefix Source', 'prefix' => '  np  '])
+            ->assertOk()->assertJsonPath('data.prefix', 'NP');
+        $source = \Webkul\Lead\Models\JobSource::findOrFail($response->json('data.id'));
+        $this->postJson($route, ['name' => 'Another Source', 'prefix' => 'np'])
+            ->assertUnprocessable()->assertJsonValidationErrors('prefix');
+        try {
+            $source->update(['prefix' => 'ALTERED']);
+            $this->fail('Source prefix must remain fixed.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('prefix', $exception->errors());
+        }
+        $this->assertSame('NP', $source->fresh()->prefix);
     }
 
     private function jobsRoleId(): int
@@ -1063,12 +1331,25 @@ class JobApplicationsTest extends IntegrationTestCase
 
     private function makeApplication(int $creatorId, ?int $assignedUserId, string $companyName): JobApplication
     {
-        return app(JobApplicationService::class)->create([
+        return JobApplicationFixture::create([
             'company_name' => $companyName,
             'position' => 'Synthetic Engineer',
             'application_date' => now()->toDateString(),
             'assigned_user_id' => $assignedUserId,
         ], $creatorId);
+    }
+
+    private function creationPayload(array $overrides = []): array
+    {
+        $defaults = [
+            'external_job_id' => 'TEST-'.uniqid(),
+            'job_source_id' => JobApplicationFixture::source(),
+        ];
+        if (! array_key_exists('developer_profile', $overrides) && ! array_key_exists('developer_profile_user_id', $overrides)
+            && ! auth()->guard('user')->user()?->default_job_developer_id) {
+            $defaults['developer_profile_user_id'] = JobApplicationFixture::developer();
+        }
+        return $this->applicationPayload(array_replace($defaults, $overrides));
     }
 
     private function applicationPayload(array $overrides = []): array

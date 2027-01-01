@@ -119,11 +119,11 @@ class CrmRealtimeTest extends IntegrationTestCase
         $peer = $this->user((int) $owner->role_id);
         $service = app(JobApplicationService::class);
         DB::beginTransaction();
-        $service->create(['company_name' => 'Rolled back job', 'position' => 'Engineer', 'application_date' => now()->toDateString()], $owner->id);
+        JobApplicationFixture::create(['company_name' => 'Rolled back job', 'position' => 'Engineer', 'application_date' => now()->toDateString()], $owner->id);
         Event::assertNotDispatched(CrmWorkspaceChanged::class);
         DB::rollBack();
         Event::assertNotDispatched(CrmWorkspaceChanged::class);
-        $application = $service->create(['company_name' => 'Committed job', 'position' => 'Engineer', 'application_date' => now()->toDateString()], $owner->id);
+        $application = JobApplicationFixture::create(['company_name' => 'Committed job', 'position' => 'Engineer', 'application_date' => now()->toDateString()], $owner->id);
         $this->assertNotNull($application->id);
         Event::assertDispatched(CrmWorkspaceChanged::class, function (CrmWorkspaceChanged $event) use ($owner, $peer) {
             $names = array_map(fn ($channel) => $channel->name, $event->broadcastOn());

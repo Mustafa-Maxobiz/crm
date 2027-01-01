@@ -17,6 +17,7 @@ use Webkul\Lead\Services\JobApplicationService;
 use Webkul\Lead\Services\JobApplicationAccessService;
 use Webkul\Lead\Models\DeveloperJobActivity;
 use Webkul\Lead\Models\JobApplicationFollowUp;
+use Webkul\Lead\Repositories\JobSourceRepository;
 use Webkul\Lead\Services\DeveloperJobActivityService;
 use Webkul\User\Models\User;
 use Webkul\Admin\DataGrids\JobApplication\JobApplicationDataGrid;
@@ -28,6 +29,7 @@ class JobApplicationController extends Controller
         protected JobApplicationService $service,
         protected JobApplicationAccessService $accessService,
         protected DeveloperJobActivityService $developerActivities,
+        protected JobSourceRepository $jobSources,
     ) {}
 
     public function dashboard(): View
@@ -41,6 +43,7 @@ class JobApplicationController extends Controller
             'dashboardVariant' => 'lge_jobs',
             'showMeetings' => true,
             'showDashboardCalendar' => false,
+            'showJobTeamPerformance' => $this->accessService->canViewTeamPerformance(),
         ]);
     }
 
@@ -79,9 +82,9 @@ class JobApplicationController extends Controller
         if (request()->ajax() && ! $pipelineData) {
             return datagrid(JobApplicationDataGrid::class)->process();
         }
-        $query = $this->applications->query()->with(['developerActivities.developer']);
+        $query = $this->accessService->applyTeamWorkloadFilter($this->applications->query())->with(['developerActivities.developer']);
         if ($search = trim((string) request('search'))) {
-            $query->where(fn ($q) => $q->where('company_name', 'like', "%{$search}%")->orWhere('position', 'like', "%{$search}%"));
+            $query->where(fn ($q) => $q->where('company_name', 'like', "%{$search}%")->orWhere('position', 'like', "%{$search}%")->orWhere('job_id', 'like', "%{$search}%"));
         }
         if (request()->filled('bucket') && in_array(request('bucket'), JobApplication::BUCKETS, true)) {
             $query->where('bucket', request('bucket'));
@@ -144,6 +147,11 @@ class JobApplicationController extends Controller
             'kanbanHasMore' => $kanbanHasMore,
             'defaultDeveloperId' => auth()->guard('user')->user()->default_job_developer_id,
             'developers' => $developers,
+            'canManageJobSources' => $this->accessService->canManageJobSources(),
+            'canViewTeamPerformance' => $this->accessService->canViewTeamPerformance(),
+            'teamPerformanceMembers' => $this->accessService->canViewTeamPerformance()
+                ? User::query()->whereIn('id', $this->accessService->teamPerformanceMemberIds())->orderBy('name')->get(['id','name','status'])
+                : collect(),
         ]);
     }
 
@@ -160,6 +168,42 @@ class JobApplicationController extends Controller
             'developers' => $developers,
             'defaultDeveloperId' => $default?->id,
             'defaultDeveloperProfile' => $default?->name,
+            'jobSources' => $this->jobSourceOptions(),
+        ]);
+    }
+
+    public function storeJobSource(): JsonResponse
+    {
+        abort_unless(
+            bouncer()->hasPermission('job_applications.create') || bouncer()->hasPermission('job_applications.edit'),
+            403
+        );
+
+        request()->merge(['name' => is_string(request('name')) ? trim(request('name')) : request('name')]);
+        request()->merge(['prefix' => \Webkul\Lead\Services\JobIdentifierService::normalize(request('prefix'))]);
+        $data = request()->validate([
+            'prefix' => \Webkul\Lead\Services\JobIdentifierService::sourceRules(),
+            'name' => ['required', 'string', 'max:255', Rule::unique('job_sources', 'name')],
+        ]);
+
+        $sortOrder = ((int) DB::table('job_sources')->max('sort_order')) + 1;
+
+        try {
+            $jobSource = $this->jobSources->create([
+                'name'       => trim($data['name']),
+                'prefix' => $data['prefix'],
+                'sort_order' => $sortOrder,
+                'is_show'    => false,
+                'proposed_by' => auth()->guard('user')->id(),
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $exception) {
+            $field = str_contains($exception->getMessage(), 'job_sources_prefix_unique') ? 'prefix' : 'name';
+            throw \Illuminate\Validation\ValidationException::withMessages([$field => 'This job source '.$field.' is already in use.']);
+        }
+
+        return response()->json([
+            'data'    => $jobSource,
+            'message' => 'Job source registered. It will appear in the dropdown once approved by your Team Lead.',
         ]);
     }
 
@@ -237,6 +281,7 @@ class JobApplicationController extends Controller
             'users' => $this->assignableUsers(),
             'developers' => $developers,
             'preferredDeveloperId' => $this->preferredDeveloperId($application, $developers),
+            'jobSources' => $this->jobSourceOptions($application),
         ]);
     }
 
@@ -244,7 +289,7 @@ class JobApplicationController extends Controller
     {
         $this->authorizePermission('job_applications.edit');
         $application = $this->applications->findOrFail($id);
-        $this->service->update($application, $this->validated($application));
+        $this->service->update($application, $this->validated($application), auth()->guard('user')->user());
 
         return redirect()->route('admin.job_applications.show', $id)->with('success', 'Job application updated.');
     }
@@ -253,9 +298,10 @@ class JobApplicationController extends Controller
     {
         $this->authorizePermission('job_applications.edit');
         $application = $this->applications->findOrFail($id);
-        $bucket = request()->validate(['bucket' => ['required', 'in:follow_up,interview,assessment,won,lost']])['bucket'];
+        $bucket = request()->validate(['bucket' => ['required', 'in:'.implode(',', JobApplication::BUCKETS)]])['bucket'];
 
         $rules = match ($bucket) {
+            'new_application' => [],
             'follow_up' => [
                 'follow_up_mode' => ['required', 'in:auto,manual'],
                 'next_follow_up_at' => ['required_if:follow_up_mode,manual', 'nullable', 'date', 'after:now'],
@@ -374,6 +420,7 @@ class JobApplicationController extends Controller
             'job_description' => ['required_without:job_description_url', 'nullable', 'string'],
             'job_description_url' => ['required_without:job_description', 'nullable', 'url', 'max:2048'],
             'application_url' => ['nullable', 'url', 'max:2048'],
+            'job_source_id' => [$application ? 'nullable' : 'required', 'integer', Rule::exists('job_sources', 'id')->where(fn ($query) => $this->jobSources->applySelectable($query, (int) auth()->guard('user')->id(), $application?->job_source_id))],
             'recruiter_name' => ['nullable', 'string', 'max:255'],
             'recruiter_email' => ['nullable', 'email', 'max:255'],
             'recruiter_phone' => ['nullable', 'string', 'max:64'],
@@ -382,8 +429,8 @@ class JobApplicationController extends Controller
         ];
 
         if (! $application) {
-            $rules['follow_up_mode'] = ['required', 'in:auto,manual'];
-            $rules['next_follow_up_at'] = ['required_if:follow_up_mode,manual', 'nullable', 'date', 'after:now'];
+            request()->merge(['external_job_id' => \Webkul\Lead\Services\JobIdentifierService::normalize(request('external_job_id'))]);
+            $rules['external_job_id'] = ['required', 'string', 'max:80', 'regex:/^[A-Z0-9][A-Z0-9-]*$/D'];
         }
 
         $data = $this->validateNullableInputs($rules, [
@@ -414,6 +461,26 @@ class JobApplicationController extends Controller
         }
 
         return $data;
+    }
+
+    protected function jobSourceOptions(?JobApplication $application = null): array
+    {
+        $options = collect($this->jobSources->getDropdownOptions(false));
+        $selectedId = old('job_source_id') ?: $application?->job_source_id;
+
+        if ($selectedId && ! $options->contains('id', (int) $selectedId)) {
+            $selected = $this->jobSources->applySelectable(\Webkul\Lead\Models\JobSource::query(), (int) auth()->guard('user')->id(), $application?->job_source_id)->find((int) $selectedId);
+            if ($selected) {
+                $options->push([
+                    'id'      => (int) $selected->id,
+                    'name'    => $selected->name,
+                    'prefix'  => $selected->prefix,
+                    'is_show' => (bool) $selected->is_show,
+                ]);
+            }
+        }
+
+        return $options->values()->all();
     }
 
     /**
@@ -458,7 +525,7 @@ class JobApplicationController extends Controller
         return $this->developerActivities->developerUsers()
             ->orderBy('users.name')
             ->orderBy('users.id')
-            ->get(['users.id', 'users.name']);
+            ->get(['users.id', 'users.name', 'users.job_developer_prefix']);
     }
 
     /** Respect the linked account, otherwise use a unique exact legacy name match. */

@@ -24,6 +24,11 @@ class Kernel extends ConsoleKernel
             ->timezone(config('app.timezone'))
             ->withoutOverlapping();
 
+        $schedule->command('job-applications:archive-expired')
+            ->dailyAt('00:10')
+            ->timezone(config('app.timezone'))
+            ->withoutOverlapping();
+
         $schedule->command('leads:reintroduce-archived')
             ->dailyAt('00:15')
             ->timezone(config('app.timezone'))
@@ -33,6 +38,8 @@ class Kernel extends ConsoleKernel
             ->everyFifteenMinutes()
             ->timezone(config('app.timezone'))
             ->withoutOverlapping();
+
+        $schedule->command('meta-leads:reconcile')->everyFifteenMinutes()->withoutOverlapping();
 
         $schedule->command('crm:capture-notifications')
             ->everyMinute()

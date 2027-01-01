@@ -109,7 +109,7 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
 
         $activities = DeveloperJobActivity::query()->where('job_application_id', $application->id)->orderBy('type')->get();
         $this->assertCount(2, $activities);
-        $this->assertSame('follow_up', $application->fresh()->bucket);
+        $this->assertSame('new_application', $application->fresh()->bucket);
         $this->assertSame(2, DB::table('developer_job_activity_notifications')->where('recipient_user_id', $developerId)->count());
     }
 
@@ -232,7 +232,7 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
         $this->assertSame('completed', $fresh->status);
         $this->assertSame($developerB, (int) $fresh->completed_by);
         $this->assertSame('Strong systems knowledge.', $fresh->notes);
-        $this->assertSame('follow_up', $application->fresh()->bucket);
+        $this->assertSame('new_application', $application->fresh()->bucket);
         $this->assertSame(1, $fresh->events()->where('event_type', 'completed')->count());
         $this->assertSame(1, DB::table('developer_job_activity_notifications')->where('developer_job_activity_id', $activity->id)->where('recipient_user_id', $lgeId)->where('event_key', 'completed')->count());
         $this->actAs($lgeId, $jobsRoleId);
@@ -386,7 +386,7 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
         ])->assertRedirect();
         $this->assertSame('completed', $assessment->fresh()->status);
         $this->assertSame('https://example.test/submission', $assessment->fresh()->submission_url);
-        $this->assertSame('follow_up', $application->fresh()->bucket);
+        $this->assertSame('new_application', $application->fresh()->bucket);
         $this->assertSame(1, DB::table('developer_job_activity_notifications')->where('developer_job_activity_id', $assessment->id)->where('recipient_user_id', $lgeId)->where('event_key', 'completed')->count());
     }
 
@@ -780,7 +780,7 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
                 $response = $this->getJson(route('admin.job_applications.index', ['view_type' => 'kanban', 'pipeline_data' => 1]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
                 return collect($response->json('buckets.'.$bucket))->pluck('id')->map(fn ($id) => (int) $id)->all();
             };
-            $this->assertSame([$newer->id, $older->id], $pipelineIds('follow_up'));
+            $this->assertSame([$newer->id, $older->id], $pipelineIds('new_application'));
 
             $this->travel(1)->days();
             $olderActivity = $activityService->create($older, [
@@ -788,25 +788,25 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
                 'assigned_developer_id' => $developerId, 'assessment_url' => 'https://example.test/assessment',
                 'deadline' => now()->addDays(3),
             ], $lge);
-            $this->assertSame([$older->id, $newer->id], $pipelineIds('follow_up'));
+            $this->assertSame([$older->id, $newer->id], $pipelineIds('new_application'));
             $this->assertSame([$target->id], $pipelineIds('interview'));
 
             $table = $this->get(route('admin.job_applications.index'), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
             $this->assertSame([$older->id, $target->id, $newer->id], collect($table->json('records'))->pluck('id')->map(fn ($id) => (int) $id)->all());
             $this->get(route('admin.job_applications.index', ['view_type' => 'kanban']))->assertOk()
-                ->assertViewHas('kanbanApplications', fn ($buckets) => $buckets['follow_up']->pluck('id')->all() === [$older->id, $newer->id]);
+                ->assertViewHas('kanbanApplications', fn ($buckets) => $buckets['new_application']->pluck('id')->all() === [$older->id, $newer->id]);
 
             $this->travel(1)->days();
             $service->update($newer, ['company_name' => 'Edited newer application']);
-            $this->assertSame([$newer->id, $older->id], $pipelineIds('follow_up'));
+            $this->assertSame([$newer->id, $older->id], $pipelineIds('new_application'));
 
             $this->travel(1)->days();
             $activityService->markAllNotificationsRead($developer);
-            $this->assertSame([$newer->id, $older->id], $pipelineIds('follow_up'));
+            $this->assertSame([$newer->id, $older->id], $pipelineIds('new_application'));
 
             $this->travel(1)->days();
             $activityService->start($olderActivity, $developer);
-            $this->assertSame([$older->id, $newer->id], $pipelineIds('follow_up'));
+            $this->assertSame([$older->id, $newer->id], $pipelineIds('new_application'));
 
             $this->travel(1)->days();
             $service->transition($older, 'interview', [
@@ -814,8 +814,8 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
                 'scheduled_start' => now()->addDay(), 'scheduled_end' => now()->addDay()->addHour(),
             ], $lge);
             $this->assertSame([$older->id, $target->id], $pipelineIds('interview'));
-            $this->assertSame([$newer->id], $pipelineIds('follow_up'));
-            $this->assertNotContains($hidden->id, $pipelineIds('follow_up'));
+            $this->assertSame([$newer->id], $pipelineIds('new_application'));
+            $this->assertNotContains($hidden->id, $pipelineIds('new_application'));
         } finally {
             $this->travelBack();
         }
@@ -858,7 +858,7 @@ class DeveloperJobActivitiesTest extends IntegrationTestCase
 
     private function makeApplication(int $creatorId): JobApplication
     {
-        return app(JobApplicationService::class)->create(['company_name' => 'Developer Test Company', 'position' => 'Laravel Engineer', 'application_date' => now()->toDateString()], $creatorId);
+        return JobApplicationFixture::create(['company_name' => 'Developer Test Company', 'position' => 'Laravel Engineer', 'application_date' => now()->toDateString()], $creatorId);
     }
 
     private function actAs(int $userId, int $roleId): void

@@ -2,8 +2,14 @@
 
 use Illuminate\Support\Facades\Route;
 use Webkul\Admin\Http\Controllers\JobApplicationController;
+use Webkul\Admin\Http\Controllers\JobTeamPerformanceController;
 use Webkul\Admin\Http\Controllers\DeveloperJobActivityController;
 use Webkul\Admin\Http\Controllers\NotificationInboxController;
+
+Route::prefix('job-applications/team-performance')->controller(JobTeamPerformanceController::class)->group(function () {
+    Route::get('', 'index')->name('admin.job_applications.team_performance.index');
+    Route::get('{memberId}', 'show')->whereNumber('memberId')->name('admin.job_applications.team_performance.show');
+});
 
 Route::prefix('job-applications')->controller(JobApplicationController::class)->group(function () {
     Route::get('dashboard', 'dashboard')->name('admin.job_applications.dashboard');
@@ -11,6 +17,7 @@ Route::prefix('job-applications')->controller(JobApplicationController::class)->
     Route::get('', 'index')->name('admin.job_applications.index');
     Route::get('create', 'create')->name('admin.job_applications.create');
     Route::patch('default-developer', 'updateDefaultDeveloper')->name('admin.job_applications.default_developer.update');
+    Route::post('job-sources', 'storeJobSource')->name('admin.job_applications.job_sources.store');
     Route::post('', 'store')->name('admin.job_applications.store');
     Route::get('{id}', 'show')->whereNumber('id')->name('admin.job_applications.show');
     Route::get('{id}/edit', 'edit')->whereNumber('id')->name('admin.job_applications.edit');

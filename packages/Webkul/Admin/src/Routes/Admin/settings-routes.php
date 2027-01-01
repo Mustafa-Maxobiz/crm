@@ -8,6 +8,7 @@ use Webkul\Admin\Http\Controllers\Settings\DeletedLeadController;
 use Webkul\Admin\Http\Controllers\Settings\EmailTemplateController;
 use Webkul\Admin\Http\Controllers\Settings\FollowupScheduleController;
 use Webkul\Admin\Http\Controllers\Settings\GroupController;
+use Webkul\Admin\Http\Controllers\Settings\JobSourceController;
 use Webkul\Admin\Http\Controllers\Settings\LeadAttributeOptionController;
 use Webkul\Admin\Http\Controllers\Settings\LinkedInProfileController;
 use Webkul\Admin\Http\Controllers\Settings\LocationController;
@@ -104,6 +105,23 @@ Route::prefix('settings')->group(function () {
     });
 
     /**
+     * Job sources routes.
+     */
+    Route::controller(JobSourceController::class)->prefix('job-sources')->group(function () {
+        Route::get('', 'index')->name('admin.settings.job_sources.index');
+
+        Route::post('create', 'store')->name('admin.settings.job_sources.store');
+
+        Route::get('edit/{id}', 'edit')->name('admin.settings.job_sources.edit');
+
+        Route::put('edit/{id}', 'update')->name('admin.settings.job_sources.update');
+
+        Route::delete('{id}', 'destroy')->name('admin.settings.job_sources.delete');
+
+        Route::post('{id}/toggle-visibility', 'toggleVisibility')->name('admin.settings.job_sources.toggle_visibility');
+    });
+
+    /**
      * Deleted Lead routes.
      */
     Route::controller(DeletedLeadController::class)->prefix('deleted-leads')->group(function () {
@@ -116,6 +134,10 @@ Route::prefix('settings')->group(function () {
 
     Route::controller(ArchivedLeadController::class)->prefix('archived-leads')->group(function () {
         Route::get('', 'index')->name('admin.settings.archived_leads.index');
+
+        Route::get('job-applications', 'jobApplications')->name('admin.settings.archived_leads.job_applications.index');
+
+        Route::post('job-applications/{id}/restore', 'restoreJobApplication')->name('admin.settings.archived_leads.job_applications.restore');
 
         Route::post('{id}/restore', 'restore')->name('admin.settings.archived_leads.restore');
     });

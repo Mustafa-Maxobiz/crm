@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset CRM_DARK_MODE_BROWSER CRM_JOB_ID_BROWSER CRM_TEAM_PERFORMANCE_BROWSER
 case "${1:-}" in
     --dark-mode) export CRM_DARK_MODE_BROWSER=1 ;;
+    --job-id) export CRM_JOB_ID_BROWSER=1 ;;
+    --team-performance) export CRM_TEAM_PERFORMANCE_BROWSER=1 ;;
     "") unset CRM_DARK_MODE_BROWSER ;;
-    *) echo "Usage: $0 [--dark-mode]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--dark-mode|--job-id|--team-performance]" >&2; exit 2 ;;
 esac
 repo_root="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$repo_root"
@@ -34,6 +37,10 @@ php artisan reverb:start --host=127.0.0.1 --port=8878 >"$temp/reverb.log" 2>&1 &
 sleep 2
 if [[ "${CRM_DARK_MODE_BROWSER:-0}" == 1 ]]; then
     node tests/Integration/dark-mode-browser.cjs
+elif [[ "${CRM_JOB_ID_BROWSER:-0}" == 1 ]]; then
+    node tests/Integration/job-id-browser.cjs
+elif [[ "${CRM_TEAM_PERFORMANCE_BROWSER:-0}" == 1 ]]; then
+    node tests/Integration/team-performance-browser.cjs
 else
     node tests/Integration/realtime-browser.cjs
 fi
